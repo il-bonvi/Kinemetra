@@ -22,10 +22,11 @@ pose = [
     "opencv-python",
     "av",
 ]
-# interfaccia (da M3)
+# interfaccia
 ui = [
     "PySide6>=6.6",
     "pyqtgraph>=0.13",
+    "opencv-python",
 ]
 dev = [
     "pytest>=8",

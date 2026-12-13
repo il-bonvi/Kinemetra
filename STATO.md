@@ -1,12 +1,12 @@
 # STATO — Kinemetra
 
-Aggiornato: 13/12/2026 · Tappa corrente: M1 completa (prossima: M2, validazione)
+Aggiornato: 13/12/2026 · Tappa corrente: M1 completa + UI anticipata (prossima: M2, validazione)
 
 App desktop (PySide6 + pyqtgraph): articolazioni da video, angoli 2D per le alzate. Motore a CLI, pose dietro `PoseBackend`.
 
 ## Fatto
-- M0: pyproject (src/, extra pose/ui/dev), scheletro, CLI, test, .gitignore.
-- M1: `ingest`, `track`, `pose` (RTMPose Halpe26, cache `.npz`+`.json` v1), `process`, `angles --preset`, `analyze` (tutto in uno). Provato su un video reale (power clean, ripresa da destra): angoli plausibili.
+- M0 scheletro; M1: `ingest`, `track`, `pose` (RTMPose Halpe26, cache `.npz`+`.json` v1), `process`, `angles --preset`, `analyze` (tutto in uno). Provato su un video reale (power clean, ripresa da destra): angoli plausibili.
+- UI (`kinemetra ui [video]`): tagli (player, marcatori I/O, export esatto al frame) e scheda Analisi (scelta atleta col clic, tracking+posa, scheletro, grafico, tabella min/max, preset, CSV). Flusso in `workflow.py`. Da provare con modelli reali: i test usano rilevatore/posa finti.
 - Processing: buchi <=0,2 s, Butterworth 6 Hz fase zero; lato vicino e direzione rilevati; frame con riquadro stimato/al bordo e punti fuori campo = non affidabili.
 
 ## Da fare
@@ -17,6 +17,7 @@ App desktop (PySide6 + pyqtgraph): articolazioni da video, angoli 2D per le alza
 - Motore Python; UI PySide6 + pyqtgraph; camera singola; angoli 2D; preset YAML. v1 senza report, archivio, tempo reale, 3D, velocità.
 - Windows; venv Python 3.12 (`requires-python >=3.12`); scipy dipendenza di base.
 - Angoli clinici (0° = estensione), `--internal`; segni in `angles/geometry.py`. Caviglia = tibia vs asse tallone→punta (`type: lines`), non la sez. 6.
+- Tagli: ricodifica x264 come l'ingest (esatti al frame), clip `<base>_tNN.kinemetra.mp4` accanto al video; i `.kinemetra.mp4` non si riconvertono.
 - Motore proprio dietro `PoseBackend` con `rtmlib`; cache `.npz` + JSON con versione.
 
 ## Decisioni aperte

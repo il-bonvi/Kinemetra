@@ -11,6 +11,7 @@ from kinemetra.ingest.probe import VideoInfo, probe
 
 DEFAULT_GOP = 8
 DEFAULT_CRF = 18
+WORKING_SUFFIX = ".kinemetra.mp4"
 
 
 @dataclass(frozen=True)
@@ -21,8 +22,13 @@ class IngestResult:
     reused: bool
 
 
+def is_working(path: str | Path) -> bool:
+    """True se il file e' gia' un video di lavoro (CFR, GOP corto) prodotto da Kinemetra."""
+    return Path(path).name.lower().endswith(WORKING_SUFFIX)
+
+
 def default_output(src: Path) -> Path:
-    return src.with_name(f"{src.stem}.kinemetra.mp4")
+    return src.with_name(f"{src.stem}{WORKING_SUFFIX}")
 
 
 def build_command(ffmpeg: str, src: Path, dst: Path, fps_fraction: str,
@@ -50,6 +56,8 @@ def ingest(src: str | Path, dst: str | Path | None = None, *, gop: int = DEFAULT
     """
     src = Path(src)
     info = probe(src)
+    if dst is None and is_working(src):
+        return IngestResult(info, info, src, reused=True)
     dst = Path(dst) if dst else default_output(src)
     if dst.resolve() == src.resolve():
         raise ValueError("Il file di destinazione coincide con l'originale.")

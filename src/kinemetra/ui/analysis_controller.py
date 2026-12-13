@@ -1,0 +1,197 @@
+"""Collega interfaccia e flusso di analisi: scelta atleta, tracking, posa, angoli."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from pathlib import Path
+
+import numpy as np
+from PySide6.QtCore import QObject, Signal
+
+from kinemetra import workflow as wf
+from kinemetra.angles import load_preset
+from kinemetra.ingest.probe import VideoInfo
+from kinemetra.ui.analysis_panel import AnalysisPanel
+from kinemetra.ui.graph import AngleGraph
+from kinemetra.ui.video_view import VideoView
+
+
+class AnalysisController(QObject):
+    message = Signal(str)
+
+    def __init__(self, view: VideoView, graph: AngleGraph, panel: AnalysisPanel,
+                 run_job: Callable, parent=None) -> None:
+        super().__init__(parent)
+        self.view, self.graph, self.panel, self._run_job = view, graph, panel, run_job
+        self.video: Path | None = None
+        self.info: VideoInfo | None = None
+        self.analysis: wf.Analysis | None = None
+        self.result = None
+        self._used = (6.0, True)  # (taglio, filtro) con cui `analysis` e' stata elaborata
+        self._frame = None
+        self._index = 0
+        self._boxes = np.empty((0, 4))
+        self._click: tuple[float, float] | None = None
+        self._start = 0
+        self.detector = None  # per i test; None = rilevatore di rtmlib
+        self.backend = None
+        p = panel
+        p.pick_requested.connect(self.start_pick)
+        p.run_requested.connect(self.analyze)
+        p.csv_requested.connect(self.export_csv)
+        p.params_changed.connect(self.recompute)
+        p.visibility_changed.connect(self._redraw_graph)
+        p.skeleton_toggled.connect(lambda _on: self._draw_overlay())
+        view.image_clicked.connect(self._on_click)
+
+    # --- video -------------------------------------------------------------------------
+    def set_video(self, video: Path | None, info: VideoInfo | None) -> None:
+        self.cancel_pick()
+        self.video, self.info = video, info
+        self.analysis = self.result = self._click = None
+        self.view.set_skeleton(None)
+        self.graph.setVisible(False)
+        self.panel.set_result({}, {})
+        self.panel.set_enabled(video is not None)
+        if video is not None and wf.has_analysis(video):
+            self._load("Analisi trovata accanto al video.")
+        else:
+            self.panel.set_status("Scegli l'atleta (A) e premi Analizza (Ctrl+R).")
+
+    def on_frame(self, index: int, frame) -> None:
+        self._index, self._frame = index, frame
+        self.graph.set_position(index)
+        self._draw_overlay()
+        if self.result is not None:
+            self.panel.set_current({k: (float(v[index]), bool(self.result.unreliable[k][index]))
+                                    for k, v in self.result.values.items()})
+
+    # --- scelta atleta -----------------------------------------------------------------
+    def start_pick(self) -> None:
+        if self._frame is None:
+            return
+        frame, index = self._frame, self._index
+        self.message.emit("Cerco le persone nel frame (la prima volta scarica il modello)…")
+
+        def job(_report):
+            return wf.detect_people(frame, self.detector)
+
+        def done(boxes):
+            if len(boxes) == 0:
+                self.message.emit("Nessuna persona rilevata in questo frame: scegline un altro.")
+                return
+            self._boxes, self._start = boxes, index
+            self.view.set_boxes(boxes)
+            self.view.set_picking(True)
+            self.panel.set_picking(True)
+            self.message.emit("Clicca sull'atleta.")
+
+        self._run_job(job, done)
+
+    def cancel_pick(self) -> None:
+        if self.view.picking:
+            self.view.set_picking(False)
+            self.panel.set_picking(False)
+
+    def _on_click(self, x: float, y: float) -> None:
+        try:
+            wf.pick_athlete(self._boxes, (x, y))
+        except ValueError as exc:
+            self.message.emit(str(exc))
+            return
+        self._click = (x, y)
+        self.cancel_pick()
+        self.panel.set_status(f"Atleta scelto al frame {self._start + 1}. Premi Analizza (Ctrl+R).")
+        self.message.emit("Atleta scelto.")
+
+    # --- analisi -----------------------------------------------------------------------
+    def analyze(self) -> None:
+        if self.video is None or self.info is None:
+            return
+        video, info, click, start = self.video, self.info, self._click, self._start
+        if click is None and not wf.has_analysis(video):
+            self.message.emit("Prima scegli l'atleta (A).")
+            return
+        size = (info.width, info.height)
+        cutoff, filt = self.panel.cutoff.value(), self.panel.filter_on.isChecked()
+
+        def job(report):
+            if click is not None:
+                n = info.n_frames
+                wf.run_tracking(video, click, start, detector=self.detector,
+                                progress=lambda i: i % 10 == 0 and report(f"Tracking {i + 1}/{n}…"))
+                wf.run_pose(video, info, backend=self.backend,
+                            progress=lambda i: i % 10 == 0 and report(f"Posa {i + 1}/{n}…"))
+            return wf.load_analysis(video, size, cutoff_hz=cutoff, filter_on=filt)
+
+        def done(analysis):
+            self._click = None
+            self._set_analysis(analysis, (cutoff, filt), "Analisi completata.")
+
+        self._run_job(job, done)
+
+    def _load(self, text: str) -> None:
+        p = self.panel.params()
+        try:
+            a = wf.load_analysis(self.video, (self.info.width, self.info.height),
+                                 cutoff_hz=p["cutoff"], filter_on=p["filter_on"])
+        except (ValueError, OSError, KeyError) as exc:
+            self.panel.set_status(f"Analisi esistente non leggibile: {exc}")
+            return
+        self._set_analysis(a, (p["cutoff"], p["filter_on"]), text)
+
+    def _set_analysis(self, a: wf.Analysis, used: tuple[float, bool], text: str) -> None:
+        self.analysis, self._used = a, used
+        self.recompute()
+        self.message.emit(text)
+
+    def recompute(self) -> None:
+        """Ricalcola gli angoli con le opzioni del pannello (istantaneo)."""
+        if self.analysis is None:
+            return
+        p = self.panel.params()
+        try:
+            if (p["cutoff"], p["filter_on"]) != self._used:
+                self.analysis = wf.load_analysis(self.video, (self.info.width, self.info.height),
+                                                 cutoff_hz=p["cutoff"], filter_on=p["filter_on"])
+                self._used = (p["cutoff"], p["filter_on"])
+            self.result = wf.angles_for(self.analysis, load_preset(p["preset"]), side=p["side"],
+                                        facing=p["facing"], internal=p["internal"])
+        except ValueError as exc:
+            self.result = None
+            self.panel.set_result({}, {})
+            self.graph.setVisible(False)
+            self.panel.set_status(str(exc))
+            return
+        a, r = self.analysis, self.result
+        side = {"left": "sinistro", "right": "destro"}[a.proc.side]
+        face = {1: "destra", -1: "sinistra"}[r.facing]
+        conv = "interno (180° = estensione)" if r.internal else "clinico (0° = estensione)"
+        self.panel.set_status(f"Lato vicino: {side} · atleta rivolto a {face} · angoli {conv}. "
+                              "Angoli 2D nel piano dell'immagine.")
+        keep = self.panel.visible_keys() if self.panel.table.rowCount() else None
+        if keep is not None and not keep & set(r.values):
+            keep = None
+        self.panel.set_result(self.graph.colors(list(r.values)), wf.summarize(r), keep)
+        self.graph.setVisible(True)
+        self._redraw_graph()
+        self.on_frame(self._index, self._frame)
+
+    def _redraw_graph(self) -> None:
+        if self.result is not None:
+            self.graph.set_data(self.result.values, self.result.unreliable, self.analysis.meta.fps,
+                                self.panel.visible_keys())
+            self.graph.set_position(self._index)
+
+    def _draw_overlay(self) -> None:
+        a = self.analysis
+        if a is None or not self.panel.skeleton.isChecked() or self._index >= a.n_frames:
+            self.view.set_skeleton(None)
+            return
+        self.view.set_skeleton(a.proc.points[self._index, :, :2], a.proc.unreliable[self._index])
+
+    def export_csv(self) -> None:
+        if self.result is None or self.video is None:
+            return
+        out = wf.write_csv(self.video.with_suffix(".angles.csv"), self.result, self.analysis.meta.fps)
+        self.message.emit(f"CSV salvato: {out.name}")

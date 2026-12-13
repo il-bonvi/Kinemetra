@@ -79,6 +79,8 @@ def build_parser() -> argparse.ArgumentParser:
     n.add_argument("--debug", action="store_true", help="video di controllo di tracking e posa")
     n.add_argument("--retrack", action="store_true", help="rifa tracking e posa")
     n.add_argument("--repose", action="store_true", help="rifa la posa")
+    u = sub.add_parser("ui", help="apre l'interfaccia (player, marcatori e taglio dei video)")
+    u.add_argument("video", nargs="?", help="video da aprire (opzionale)")
     return parser
 
 
@@ -87,7 +89,7 @@ def _handlers() -> dict:
 
     return {"probe": c.cmd_probe, "ingest": c.cmd_ingest, "track": c.cmd_track,
             "pose": c.cmd_pose, "process": c.cmd_process, "angles": cli_angles.cmd_angles,
-            "analyze": cli_analyze.cmd_analyze}
+            "analyze": cli_analyze.cmd_analyze, "ui": c.cmd_ui}
 
 
 def main(argv: Sequence[str] | None = None) -> int:

@@ -144,3 +144,11 @@ def cmd_ingest(args: argparse.Namespace) -> int:
     print(f"{o.width}x{o.height} @ {o.fps_fraction} fps, {o.n_frames} frame, "
           f"VFR originale: {'si' if res.source.is_vfr else 'no'}")
     return 0
+
+
+def cmd_ui(args: argparse.Namespace) -> int:
+    try:
+        from kinemetra.ui.app import run
+    except ImportError as exc:
+        raise RuntimeError('Interfaccia non disponibile: esegui pip install -e ".[ui]"') from exc
+    return run(args.video)

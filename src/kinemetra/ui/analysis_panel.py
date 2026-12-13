@@ -1,0 +1,154 @@
+"""Pannello Analisi: scelta atleta, preset e opzioni, tabella degli angoli."""
+
+from __future__ import annotations
+
+import numpy as np
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QColor
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFormLayout, QHBoxLayout,
+                               QLabel, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout,
+                               QWidget)
+
+from kinemetra.angles import list_presets
+from kinemetra.workflow import Extremes
+
+SIDES = [("Come il preset", None), ("Vicino alla camera", "auto"), ("Sinistro", "left"),
+         ("Destro", "right"), ("Entrambi", "both")]
+FACINGS = [("Rilevato", None), ("Destra", 1), ("Sinistra", -1)]
+
+
+class AnalysisPanel(QWidget):
+    pick_requested = Signal()
+    run_requested = Signal()
+    csv_requested = Signal()
+    params_changed = Signal()
+    visibility_changed = Signal()
+    skeleton_toggled = Signal(bool)
+
+    def __init__(self, parent=None) -> None:
+        super().__init__(parent)
+        lay = QVBoxLayout(self)
+        row = QHBoxLayout()
+        self._pick = self._button("1. Scegli atleta  [A]", "Mostra le persone nel frame corrente: "
+                                  "clicca sull'atleta", self.pick_requested.emit)
+        self._run = self._button("2. Analizza  [Ctrl+R]", "Tracking, posa e angoli (la prima volta "
+                                 "scarica i modelli)", self.run_requested.emit)
+        row.addWidget(self._pick)
+        row.addWidget(self._run)
+        lay.addLayout(row)
+        self._status = QLabel("Apri un video.")
+        self._status.setWordWrap(True)
+        lay.addWidget(self._status)
+
+        form = QFormLayout()
+        self.preset = QComboBox()
+        self.preset.addItems(list_presets())
+        if "squat" in list_presets():
+            self.preset.setCurrentText("squat")
+        self.side = self._combo(SIDES)
+        self.facing = self._combo(FACINGS)
+        self.internal = QCheckBox("Angolo interno (180° = estensione)")
+        self.filter_on = QCheckBox("Filtro passa-basso")
+        self.filter_on.setChecked(True)
+        self.cutoff = QDoubleSpinBox()
+        self.cutoff.setRange(1.0, 30.0)
+        self.cutoff.setValue(6.0)
+        self.cutoff.setSuffix(" Hz")
+        self.skeleton = QCheckBox("Mostra scheletro sul video")
+        self.skeleton.setChecked(True)
+        form.addRow("Preset", self.preset)
+        form.addRow("Lato", self.side)
+        form.addRow("Atleta rivolto a", self.facing)
+        form.addRow(self.internal)
+        form.addRow(self.filter_on, self.cutoff)
+        form.addRow(self.skeleton)
+        lay.addLayout(form)
+        for w in (self.preset, self.side, self.facing):
+            w.currentIndexChanged.connect(lambda _=0: self.params_changed.emit())
+        for w in (self.internal, self.filter_on):
+            w.toggled.connect(lambda _=False: self.params_changed.emit())
+        self.cutoff.editingFinished.connect(self.params_changed.emit)
+        self.skeleton.toggled.connect(self.skeleton_toggled.emit)
+        for w in (self.preset, self.side, self.facing, self.cutoff):
+            w.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
+
+        self.table = QTableWidget(0, 4)
+        self.table.setHorizontalHeaderLabels(["Angolo", "Ora", "Min", "Max"])
+        self.table.verticalHeader().hide()
+        self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self.table.setSelectionMode(QTableWidget.SelectionMode.NoSelection)
+        self.table.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.table.horizontalHeader().setStretchLastSection(True)
+        self.table.itemChanged.connect(lambda _i: self.visibility_changed.emit())
+        lay.addWidget(self.table, 1)
+        self._csv = self._button("Esporta CSV", "Salva gli angoli accanto al video", self.csv_requested.emit)
+        lay.addWidget(self._csv)
+        self.set_enabled(False)
+
+    @staticmethod
+    def _combo(options) -> QComboBox:
+        c = QComboBox()
+        for text, data in options:
+            c.addItem(text, data)
+        return c
+
+    @staticmethod
+    def _button(text: str, tip: str, fn) -> QPushButton:
+        b = QPushButton(text)
+        b.setToolTip(tip)
+        b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        b.clicked.connect(lambda _=False: fn())
+        return b
+
+    def params(self) -> dict:
+        return {"preset": self.preset.currentText(), "side": self.side.currentData(),
+                "facing": self.facing.currentData(), "internal": self.internal.isChecked(),
+                "cutoff": self.cutoff.value(), "filter_on": self.filter_on.isChecked()}
+
+    def set_status(self, text: str) -> None:
+        self._status.setText(text)
+
+    def set_enabled(self, on: bool) -> None:
+        for w in (self._pick, self._run):
+            w.setEnabled(on)
+        self._csv.setEnabled(False)
+
+    def set_picking(self, on: bool) -> None:
+        self._pick.setText("Clicca sull'atleta…  [Esc annulla]" if on else "1. Scegli atleta  [A]")
+
+    def visible_keys(self) -> set[str]:
+        return {self.table.item(r, 0).data(Qt.ItemDataRole.UserRole) for r in range(self.table.rowCount())
+                if self.table.item(r, 0).checkState() == Qt.CheckState.Checked}
+
+    def set_result(self, colors: dict[str, str], summary: dict[str, Extremes | None],
+                   keep: set[str] | None = None) -> None:
+        self.table.blockSignals(True)
+        self.table.setRowCount(len(colors))
+        for r, (k, color) in enumerate(colors.items()):
+            name = QTableWidgetItem(k)
+            name.setData(Qt.ItemDataRole.UserRole, k)
+            name.setFlags(Qt.ItemFlag.ItemIsUserCheckable | Qt.ItemFlag.ItemIsEnabled)
+            name.setCheckState(Qt.CheckState.Checked if keep is None or k in keep else Qt.CheckState.Unchecked)
+            name.setForeground(QColor(color))
+            e = summary.get(k)
+            cells = [name, QTableWidgetItem("—"),
+                     QTableWidgetItem("—" if e is None else f"{e.minimum:.1f}° ({e.frame_min})"),
+                     QTableWidgetItem("—" if e is None else f"{e.maximum:.1f}° ({e.frame_max})")]
+            if e is not None and not e.reliable:
+                for c in cells[2:]:
+                    c.setForeground(QColor(150, 150, 150))
+                    c.setToolTip("Nessun frame affidabile")
+            for c, item in enumerate(cells):
+                self.table.setItem(r, c, item)
+        self.table.resizeColumnsToContents()
+        self.table.setColumnWidth(1, 72)
+        self.table.blockSignals(False)
+        self._csv.setEnabled(bool(colors))
+
+    def set_current(self, now: dict[str, tuple[float, bool]]) -> None:
+        for r in range(self.table.rowCount()):
+            k = self.table.item(r, 0).data(Qt.ItemDataRole.UserRole)
+            v, bad = now.get(k, (np.nan, True))
+            item = self.table.item(r, 1)
+            item.setText("—" if not np.isfinite(v) else f"{v:.1f}°")
+            item.setForeground(QColor(150, 150, 150) if bad else self.palette().text().color())
