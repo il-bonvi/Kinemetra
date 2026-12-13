@@ -1,0 +1,131 @@
+# --- Python ---
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+
+# --- Ambienti virtuali ---
+.venv/
+venv/
+env/
+ENV/
+
+# --- Build, packaging, distribuzione ---
+build/
+dist/
+*.egg-info/
+*.egg
+.eggs/
+pip-wheel-metadata/
+wheels/
+# PyInstaller / Nuitka / pyside6-deploy (i file .spec si versionano)
+*.manifest
+*.build/
+*.dist/
+*.onefile-build/
+pysidedeploy.spec.bak
+deployment/
+
+# --- Lockfile: non versionati in questa fase ---
+# (se un giorno servono build riproducibili, rimuovi la riga del tool scelto)
+poetry.lock
+Pipfile.lock
+uv.lock
+pdm.lock
+
+# --- Test, coverage, linting ---
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+.tox/
+.nox/
+.hypothesis/
+.mypy_cache/
+.ruff_cache/
+.pyre/
+.pytype/
+
+# --- Notebook ---
+.ipynb_checkpoints/
+
+# --- Editor / IDE ---
+.idea/
+.vscode/
+*.code-workspace
+*.sublime-*
+*.swp
+*.swo
+*~
+
+# --- Sistema operativo ---
+# Windows
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+*.lnk
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+# Linux
+.directory
+.Trash-*
+.fuse_hidden*
+
+# --- Dati pesanti: mai in repo ---
+# modelli
+*.onnx
+*.pt
+*.pth
+*.pb
+*.engine
+*.tflite
+*.task
+*.ckpt
+*.safetensors
+models/
+# video
+*.mp4
+*.mov
+*.avi
+*.mkv
+*.m4v
+*.webm
+*.hevc
+*.h264
+*.mts
+*.3gp
+# cache punti e array
+*.npz
+*.npy
+# output, dati di prova, log di lavoro
+output/
+tests/data/
+changelogs/
+*.log
+logs/
+
+# --- ffmpeg e binari esterni ---
+ffmpeg*/
+ffmpeg.exe
+ffprobe.exe
+
+# --- Segreti e configurazioni locali ---
+.env
+.env.*
+*.local
+local_settings.*
+
+# --- File temporanei e archivi di consegna ---
+tmp/
+temp/
+*.tmp
+*.bak
+Kinemetra-consegna.zip
+Kinemetra-main.zip
+Kinemetra-avvio.zip
