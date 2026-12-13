@@ -1,0 +1,13 @@
+# Angoli 2D nel piano dell immagine. clinical: flexion (0 = estensione), dorsiflexion, raw.
+# Segmenti: vertical = 0 verticale (90 = orizzontale), positivo verso dove guarda l atleta;
+# horizontal = 0 orizzontale (coscia: 90 in piedi, negativo sotto il parallelo).
+# lines: angolo tra p0->p1 e p2->p3.
+name: deadlift     # regular, sumo, trap bar, RDL
+view: lateral
+side: auto
+angles:
+  - {id: knee,  type: joint,   points: [hip, knee, ankle]}
+  - {id: hip,   type: joint,   points: [shoulder, hip, knee]}
+  - {id: ankle, type: lines,   points: [ankle, knee, heel, toe], clinical: dorsiflexion}  # tibia vs asse del piede
+  - {id: trunk, type: segment, points: [hip, shoulder], ref: vertical}
+  - {id: shin,  type: segment, points: [knee, ankle],   ref: vertical}

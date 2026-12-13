@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import json
 import sys
 from collections.abc import Sequence
 
@@ -43,119 +42,58 @@ def build_parser() -> argparse.ArgumentParser:
                    default="balanced", help="dimensione del modello RTMPose (default balanced)")
     q.add_argument("--view", default="lateral", help="vista della ripresa (default lateral)")
     q.add_argument("--debug", action="store_true", help="scrive un video con lo scheletro")
+
+    r = sub.add_parser("process", help="riempie i buchi, filtra e riassume i punti in cache")
+    r.add_argument("video")
+    r.add_argument("--cutoff", type=float, default=6.0, help="taglio del filtro in Hz (default 6)")
+    r.add_argument("--no-filter", action="store_true", help="solo riempimento buchi")
+    r.add_argument("--debug", action="store_true", help="scrive un video con lo scheletro filtrato")
+
+    a = sub.add_parser("angles", help="calcola gli angoli di un preset (stampa min/max, CSV opzionale)")
+    a.add_argument("video")
+    a.add_argument("--preset", required=True,
+                   help="squat, deadlift, lunge, power_clean, olympic oppure un file .yaml")
+    a.add_argument("--side", choices=["auto", "left", "right", "both"],
+                   help="lato da analizzare (default: quello del preset)")
+    a.add_argument("--facing", choices=["right", "left"],
+                   help="verso cui e' rivolto l'atleta nell'immagine (default: rilevato)")
+    a.add_argument("--internal", action="store_true", help="angolo interno (180 = estensione)")
+    a.add_argument("--cutoff", type=float, default=6.0, help="taglio del filtro in Hz (default 6)")
+    a.add_argument("--no-filter", action="store_true", help="solo riempimento buchi")
+    a.add_argument("--csv", action="store_true", help="scrive <video>.angles.csv")
+
+    n = sub.add_parser("analyze", help="tutto in uno: ingest, tracking, posa (se mancano) e angoli")
+    n.add_argument("video")
+    n.add_argument("--preset", required=True, help="squat, deadlift, lunge, power_clean, olympic o .yaml")
+    n.add_argument("--click", help="punto X,Y sull'atleta (altrimenti scelta col mouse)")
+    n.add_argument("--frame", type=int, default=0, help="frame del click (default 0)")
+    n.add_argument("--det-model", help="percorso o URL del modello YOLOX")
+    n.add_argument("--mode", choices=["lightweight", "balanced", "performance"], default="balanced")
+    n.add_argument("--view", default="lateral")
+    n.add_argument("--side", choices=["auto", "left", "right", "both"])
+    n.add_argument("--facing", choices=["right", "left"])
+    n.add_argument("--internal", action="store_true", help="angolo interno (180 = estensione)")
+    n.add_argument("--cutoff", type=float, default=6.0)
+    n.add_argument("--no-filter", action="store_true")
+    n.add_argument("--csv", action="store_true")
+    n.add_argument("--debug", action="store_true", help="video di controllo di tracking e posa")
+    n.add_argument("--retrack", action="store_true", help="rifa tracking e posa")
+    n.add_argument("--repose", action="store_true", help="rifa la posa")
     return parser
 
 
-def _cmd_pose(args: argparse.Namespace) -> int:
-    from pathlib import Path
+def _handlers() -> dict:
+    from kinemetra import cli_analyze, cli_angles, cli_commands as c
 
-    from kinemetra.io import CacheMeta, save_cache
-    from kinemetra.ingest import ingest
-    from kinemetra.ingest.frames import iter_frames
-    from kinemetra.pose import estimate_video
-    from kinemetra.pose.rtmpose import RtmposeBackend
-    from kinemetra.tracking.tracker import Track
-
-    res = ingest(args.video)
-    video = Path(res.path)
-    track_file = video.with_suffix(".track.json")
-    if not track_file.is_file():
-        raise ValueError(f"Tracking mancante: esegui prima `kinemetra track \"{args.video}\"`.")
-    track = Track.from_dict(json.loads(track_file.read_text(encoding="utf-8")))
-    backend = RtmposeBackend(args.mode)
-    n = res.output.n_frames
-
-    def progress(i: int) -> None:
-        if i % 50 == 0:
-            print(f"  frame {i}/{n}", file=sys.stderr)
-
-    points = estimate_video(iter_frames(video), track, backend, progress)
-    o = res.output
-    meta = CacheMeta(fps=o.fps, fps_fraction=o.fps_fraction, n_frames=len(points),
-                     model=backend.name, view=args.view, athlete={"start_frame": track.start})
-    npz = save_cache(video, points, track, meta)
-    conf = points[track.status != 0][:, :17, 2]
-    print(f"{npz}\n{len(points)} frame, confidenza media dei punti misurati: "
-          f"{float(conf.mean()):.2f}" if conf.size else f"{npz}\nnessun frame tracciato")
-    if args.debug:
-        from kinemetra.pose.debug import write_pose_video
-
-        dbg = video.with_suffix(".pose-debug.mp4")
-        write_pose_video(video, points, dbg, o.fps)
-        print(dbg)
-    return 0
-
-
-def _cmd_track(args: argparse.Namespace) -> int:
-    from pathlib import Path
-
-    from kinemetra.ingest import ingest
-    from kinemetra.ingest.frames import iter_frames, read_frame
-    from kinemetra.tracking import RtmlibDetector, track_athlete
-    from kinemetra.tracking.detector import DEFAULT_MODEL
-
-    res = ingest(args.video)
-    video = res.path
-    detector = RtmlibDetector(args.det_model or DEFAULT_MODEL)
-    if args.click:
-        x, y = (float(v) for v in args.click.split(","))
-        click = (x, y)
-    else:
-        from kinemetra.tracking.debug import pick_click
-
-        first = read_frame(video, args.frame)
-        click = pick_click(first, detector.detect(first))
-    n = res.output.n_frames
-
-    def progress(i: int) -> None:
-        if i % 50 == 0:
-            print(f"  frame {i}/{n}", file=sys.stderr)
-
-    track = track_athlete(iter_frames(video), detector, click, args.frame, progress=progress)
-    out = Path(video).with_suffix(".track.json")
-    out.write_text(json.dumps(track.to_dict()), encoding="utf-8")
-    ok = int((track.status == 1).sum())
-    est = int((track.status == 2).sum())
-    lost = int((track.status == 0).sum()) - args.frame
-    print(f"{out}\nrilevato in {ok} frame, stimato in {est}, perso in {lost} su {n}")
-    if args.debug:
-        from kinemetra.tracking.debug import write_debug_video
-
-        dbg = Path(video).with_suffix(".track-debug.mp4")
-        write_debug_video(video, track, dbg, res.output.fps)
-        print(dbg)
-    return 0
-
-
-def _cmd_probe(args: argparse.Namespace) -> int:
-    from kinemetra.ingest import probe
-
-    info = probe(args.video)
-    if args.json:
-        print(json.dumps(info.to_dict(), indent=2))
-    else:
-        d = info.to_dict()
-        for k, v in d.items():
-            print(f"{k:>10}: {v}")
-    return 0
-
-
-def _cmd_ingest(args: argparse.Namespace) -> int:
-    from kinemetra.ingest import ingest
-
-    res = ingest(args.video, args.output, gop=args.gop, crf=args.crf, force=args.force)
-    o = res.output
-    state = "gia' presente, riutilizzato" if res.reused else "creato"
-    print(f"{res.path} ({state})")
-    print(f"{o.width}x{o.height} @ {o.fps_fraction} fps, {o.n_frames} frame, "
-          f"VFR originale: {'si' if res.source.is_vfr else 'no'}")
-    return 0
+    return {"probe": c.cmd_probe, "ingest": c.cmd_ingest, "track": c.cmd_track,
+            "pose": c.cmd_pose, "process": c.cmd_process, "angles": cli_angles.cmd_angles,
+            "analyze": cli_analyze.cmd_analyze}
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
-    handler = {"probe": _cmd_probe, "ingest": _cmd_ingest, "track": _cmd_track, "pose": _cmd_pose}.get(args.command)
+    handler = _handlers().get(args.command)
     if handler is None:
         parser.print_help()
         return 0

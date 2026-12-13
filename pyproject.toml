@@ -11,6 +11,7 @@ dynamic = ["version"]
 dependencies = [
     "numpy>=2.0",
     "pyyaml>=6.0",
+    "scipy>=1.11",
 ]
 
 [project.optional-dependencies]
@@ -20,7 +21,6 @@ pose = [
     "rtmlib",
     "opencv-python",
     "av",
-    "scipy",
 ]
 # interfaccia (da M3)
 ui = [

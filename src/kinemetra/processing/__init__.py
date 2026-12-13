@@ -1,1 +1,5 @@
-"""Processing: riempimento buchi, filtri, scelta del lato, direzione (M1)."""
+"""Processing: riempimento buchi, filtro, scelta del lato, direzione."""
+
+from kinemetra.processing.pipeline import Processed, process
+
+__all__ = ["Processed", "process"]

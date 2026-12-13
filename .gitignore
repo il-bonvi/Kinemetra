@@ -106,7 +106,6 @@ models/
 # output, dati di prova, log di lavoro
 output/
 tests/data/
-changelogs/
 *.log
 logs/
 

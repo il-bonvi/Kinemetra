@@ -1,26 +1,24 @@
 # STATO — Kinemetra
 
-Aggiornato: 13/12/2026 · Tappa corrente: M1 in corso (ingest, tracking, posa e cache fatti)
+Aggiornato: 13/12/2026 · Tappa corrente: M1 completa (prossima: M2, validazione)
 
 App desktop (PySide6 + pyqtgraph): articolazioni da video, angoli 2D per le alzate. Motore a CLI, pose dietro `PoseBackend`.
 
 ## Fatto
-- M0: pyproject (src/, extra pose/ui/dev), scheletro pacchetto, CLI, smoke test, .gitignore completo.
-- M1 / ingest: `kinemetra probe` e `kinemetra ingest` (VFR con fps nominale standard, rotazione, H.264 CFR, GOP 8; output `<video>.kinemetra.mp4`).
-- M1 / tracking: `kinemetra track` (click o `--click X,Y`, YOLOX, associazione IoU con predizione, `.track.json`, `--debug`). Provato su video reale: ok.
-- M1 / posa: `kinemetra pose` (PoseBackend, RTMPose Halpe26, scheletro canonico 19 punti, cache `.npz`+`.json` v1). Da provare sul PC.
+- M0: pyproject (src/, extra pose/ui/dev), scheletro, CLI, test, .gitignore.
+- M1: `ingest`, `track`, `pose` (RTMPose Halpe26, cache `.npz`+`.json` v1), `process`, `angles --preset`, `analyze` (tutto in uno). Provato su un video reale (power clean, ripresa da destra): angoli plausibili.
+- Processing: buchi <=0,2 s, Butterworth 6 Hz fase zero; lato vicino e direzione rilevati; frame con riquadro stimato/al bordo e punti fuori campo = non affidabili.
 
-## Da fare in M1 (un compito per volta)
-- filtro/gap · angoli da preset (+ file YAML) · comando unico che unisce le fasi.
+## Da fare
+- M2: bake-off su 20-30 clip proprie (ground truth Kinovea), scelta del modello e del taglio del filtro.
+- Rimandati: valgismo frontale (angolo senza segno 2D), margine dal bordo regolabile, `--side` fisso per ogni clip.
 
 ## Decisioni prese
 - Motore Python; UI PySide6 + pyqtgraph; camera singola; angoli 2D; preset YAML. v1 senza report, archivio, tempo reale, 3D, velocità.
-- Windows; venv Python 3.12 (`requires-python >=3.12`).
-- Angoli: convenzione clinica (0° = estensione) con interruttore angolo interno.
-- Motore proprio dietro `PoseBackend` con `rtmlib` (Sports2D solo come riferimento).
-- Cache: `.npz` `[frame, punto, (x, y, conf)]` + JSON metadati accanto, con versione del formato.
-- M1 prosegue in questa chat (deroga alla regola una-tappa-per-chat).
+- Windows; venv Python 3.12 (`requires-python >=3.12`); scipy dipendenza di base.
+- Angoli clinici (0° = estensione), `--internal`; segni in `angles/geometry.py`. Caviglia = tibia vs asse tallone→punta (`type: lines`), non la sez. 6.
+- Motore proprio dietro `PoseBackend` con `rtmlib`; cache `.npz` + JSON con versione.
 
 ## Decisioni aperte
-- Modello di default (bake-off M2) · GPU e telefono/fps.
-- ffmpeg: la build LGPL (sez. 11) non ha libx264; l'ingest usa libx264 (serve build GPL, eseguibile esterno).
+- Modello di default e taglio del filtro (M2) · GPU e telefono/fps.
+- ffmpeg: build LGPL (sez. 11) senza libx264; l'ingest usa libx264 (build GPL esterna).
