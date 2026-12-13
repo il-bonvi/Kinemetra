@@ -29,6 +29,12 @@ class Track:
         }
 
 
+    @classmethod
+    def from_dict(cls, d: dict) -> "Track":
+        boxes = np.array([[np.nan if v is None else v for v in b] for b in d["boxes"]], dtype=float)
+        return cls(boxes.reshape(-1, 4), np.array(d["status"], dtype=np.int8), d["start_frame"])
+
+
 def _match(pred: np.ndarray, dets: np.ndarray, lost: int, min_iou: float) -> int | None:
     """Rilevamento piu' coerente con il riquadro predetto, o None.
 

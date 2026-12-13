@@ -1,16 +1,17 @@
 # STATO — Kinemetra
 
-Aggiornato: 13/12/2026 · Tappa corrente: M1 in corso (ingest e tracking fatti)
+Aggiornato: 13/12/2026 · Tappa corrente: M1 in corso (ingest, tracking, posa e cache fatti)
 
 App desktop (PySide6 + pyqtgraph): articolazioni da video, angoli 2D per le alzate. Motore a CLI, pose dietro `PoseBackend`.
 
 ## Fatto
 - M0: pyproject (src/, extra pose/ui/dev), scheletro pacchetto, CLI, smoke test, .gitignore completo.
 - M1 / ingest: `kinemetra probe` e `kinemetra ingest` (VFR con fps nominale standard, rotazione, H.264 CFR, GOP 8; output `<video>.kinemetra.mp4`).
-- M1 / tracking: `kinemetra track` (click col mouse o `--click X,Y`, YOLOX via rtmlib, associazione IoU con predizione, JSON `.track.json`, `--debug` video di controllo). Testato solo con rilevamenti sintetici: da provare sul PC con il video reale.
+- M1 / tracking: `kinemetra track` (click o `--click X,Y`, YOLOX, associazione IoU con predizione, `.track.json`, `--debug`). Provato su video reale: ok.
+- M1 / posa: `kinemetra pose` (PoseBackend, RTMPose Halpe26, scheletro canonico 19 punti, cache `.npz`+`.json` v1). Da provare sul PC.
 
 ## Da fare in M1 (un compito per volta)
-- PoseBackend + RTMPose · scheletro canonico · filtro/gap · angoli da preset · cache.
+- filtro/gap · angoli da preset (+ file YAML) · comando unico che unisce le fasi.
 
 ## Decisioni prese
 - Motore Python; UI PySide6 + pyqtgraph; camera singola; angoli 2D; preset YAML. v1 senza report, archivio, tempo reale, 3D, velocità.

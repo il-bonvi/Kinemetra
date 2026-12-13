@@ -36,7 +36,54 @@ def build_parser() -> argparse.ArgumentParser:
     t.add_argument("--frame", type=int, default=0, help="frame del click (default 0)")
     t.add_argument("--det-model", help="percorso o URL del modello YOLOX (default: rtmlib)")
     t.add_argument("--debug", action="store_true", help="scrive un video di controllo")
+
+    q = sub.add_parser("pose", help="stima le articolazioni dell'atleta tracciato e salva la cache")
+    q.add_argument("video")
+    q.add_argument("--mode", choices=["lightweight", "balanced", "performance"],
+                   default="balanced", help="dimensione del modello RTMPose (default balanced)")
+    q.add_argument("--view", default="lateral", help="vista della ripresa (default lateral)")
+    q.add_argument("--debug", action="store_true", help="scrive un video con lo scheletro")
     return parser
+
+
+def _cmd_pose(args: argparse.Namespace) -> int:
+    from pathlib import Path
+
+    from kinemetra.io import CacheMeta, save_cache
+    from kinemetra.ingest import ingest
+    from kinemetra.ingest.frames import iter_frames
+    from kinemetra.pose import estimate_video
+    from kinemetra.pose.rtmpose import RtmposeBackend
+    from kinemetra.tracking.tracker import Track
+
+    res = ingest(args.video)
+    video = Path(res.path)
+    track_file = video.with_suffix(".track.json")
+    if not track_file.is_file():
+        raise ValueError(f"Tracking mancante: esegui prima `kinemetra track \"{args.video}\"`.")
+    track = Track.from_dict(json.loads(track_file.read_text(encoding="utf-8")))
+    backend = RtmposeBackend(args.mode)
+    n = res.output.n_frames
+
+    def progress(i: int) -> None:
+        if i % 50 == 0:
+            print(f"  frame {i}/{n}", file=sys.stderr)
+
+    points = estimate_video(iter_frames(video), track, backend, progress)
+    o = res.output
+    meta = CacheMeta(fps=o.fps, fps_fraction=o.fps_fraction, n_frames=len(points),
+                     model=backend.name, view=args.view, athlete={"start_frame": track.start})
+    npz = save_cache(video, points, track, meta)
+    conf = points[track.status != 0][:, :17, 2]
+    print(f"{npz}\n{len(points)} frame, confidenza media dei punti misurati: "
+          f"{float(conf.mean()):.2f}" if conf.size else f"{npz}\nnessun frame tracciato")
+    if args.debug:
+        from kinemetra.pose.debug import write_pose_video
+
+        dbg = video.with_suffix(".pose-debug.mp4")
+        write_pose_video(video, points, dbg, o.fps)
+        print(dbg)
+    return 0
 
 
 def _cmd_track(args: argparse.Namespace) -> int:
@@ -108,7 +155,7 @@ def _cmd_ingest(args: argparse.Namespace) -> int:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
-    handler = {"probe": _cmd_probe, "ingest": _cmd_ingest, "track": _cmd_track}.get(args.command)
+    handler = {"probe": _cmd_probe, "ingest": _cmd_ingest, "track": _cmd_track, "pose": _cmd_pose}.get(args.command)
     if handler is None:
         parser.print_help()
         return 0
