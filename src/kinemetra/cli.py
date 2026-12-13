@@ -28,7 +28,56 @@ def build_parser() -> argparse.ArgumentParser:
     i.add_argument("--gop", type=int, default=8, help="lunghezza GOP in frame (default 8)")
     i.add_argument("--crf", type=int, default=18, help="qualita' x264, piu' basso = migliore")
     i.add_argument("--force", action="store_true", help="riconverte anche se esiste gia'")
+
+    t = sub.add_parser("track", help="seleziona e segue l'atleta (converte il video se serve)")
+    t.add_argument("video")
+    t.add_argument("--click", help="punto X,Y sull'atleta, in pixel del video convertito; "
+                   "senza questa opzione si sceglie con il mouse")
+    t.add_argument("--frame", type=int, default=0, help="frame del click (default 0)")
+    t.add_argument("--det-model", help="percorso o URL del modello YOLOX (default: rtmlib)")
+    t.add_argument("--debug", action="store_true", help="scrive un video di controllo")
     return parser
+
+
+def _cmd_track(args: argparse.Namespace) -> int:
+    from pathlib import Path
+
+    from kinemetra.ingest import ingest
+    from kinemetra.ingest.frames import iter_frames, read_frame
+    from kinemetra.tracking import RtmlibDetector, track_athlete
+    from kinemetra.tracking.detector import DEFAULT_MODEL
+
+    res = ingest(args.video)
+    video = res.path
+    detector = RtmlibDetector(args.det_model or DEFAULT_MODEL)
+    if args.click:
+        x, y = (float(v) for v in args.click.split(","))
+        click = (x, y)
+    else:
+        from kinemetra.tracking.debug import pick_click
+
+        first = read_frame(video, args.frame)
+        click = pick_click(first, detector.detect(first))
+    n = res.output.n_frames
+
+    def progress(i: int) -> None:
+        if i % 50 == 0:
+            print(f"  frame {i}/{n}", file=sys.stderr)
+
+    track = track_athlete(iter_frames(video), detector, click, args.frame, progress=progress)
+    out = Path(video).with_suffix(".track.json")
+    out.write_text(json.dumps(track.to_dict()), encoding="utf-8")
+    ok = int((track.status == 1).sum())
+    est = int((track.status == 2).sum())
+    lost = int((track.status == 0).sum()) - args.frame
+    print(f"{out}\nrilevato in {ok} frame, stimato in {est}, perso in {lost} su {n}")
+    if args.debug:
+        from kinemetra.tracking.debug import write_debug_video
+
+        dbg = Path(video).with_suffix(".track-debug.mp4")
+        write_debug_video(video, track, dbg, res.output.fps)
+        print(dbg)
+    return 0
 
 
 def _cmd_probe(args: argparse.Namespace) -> int:
@@ -59,7 +108,7 @@ def _cmd_ingest(args: argparse.Namespace) -> int:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
-    handler = {"probe": _cmd_probe, "ingest": _cmd_ingest}.get(args.command)
+    handler = {"probe": _cmd_probe, "ingest": _cmd_ingest, "track": _cmd_track}.get(args.command)
     if handler is None:
         parser.print_help()
         return 0
@@ -67,7 +116,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     try:
         return handler(args)
-    except (FFmpegError, ValueError) as exc:
+    except (FFmpegError, ValueError, RuntimeError) as exc:
         print(f"Errore: {exc}", file=sys.stderr)
         return 1
 

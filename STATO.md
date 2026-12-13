@@ -1,19 +1,19 @@
 # STATO — Kinemetra
 
-Aggiornato: 13/12/2026 · Tappa corrente: M1 in corso (compito 1 di M1: ingest, fatto)
+Aggiornato: 13/12/2026 · Tappa corrente: M1 in corso (ingest e tracking fatti)
 
 App desktop (PySide6 + pyqtgraph): articolazioni da video, angoli 2D per le alzate. Motore a CLI, pose dietro `PoseBackend`.
 
 ## Fatto
 - M0: pyproject (src/, extra pose/ui/dev), scheletro pacchetto, CLI, smoke test, .gitignore completo.
-- M1 / ingest: `kinemetra probe` e `kinemetra ingest` (ffprobe, rilevamento VFR con fps nominale agganciato a valori standard, rotazione, conversione H.264 CFR ai fps originali, GOP 8, senza B-frame, senza audio; output `<video>.kinemetra.mp4`, riusato se aggiornato).
+- M1 / ingest: `kinemetra probe` e `kinemetra ingest` (VFR con fps nominale standard, rotazione, H.264 CFR, GOP 8; output `<video>.kinemetra.mp4`).
+- M1 / tracking: `kinemetra track` (click col mouse o `--click X,Y`, YOLOX via rtmlib, associazione IoU con predizione, JSON `.track.json`, `--debug` video di controllo). Testato solo con rilevamenti sintetici: da provare sul PC con il video reale.
 
 ## Da fare in M1 (un compito per volta)
-- Selezione/tracking atleta · PoseBackend + RTMPose · scheletro canonico · filtro/gap · angoli da preset · cache.
+- PoseBackend + RTMPose · scheletro canonico · filtro/gap · angoli da preset · cache.
 
 ## Decisioni prese
-- Motore Python; UI PySide6 + pyqtgraph; camera singola; angoli 2D; preset YAML per esercizio.
-- v1 senza report, archivio atleti, tempo reale, 3D, velocità.
+- Motore Python; UI PySide6 + pyqtgraph; camera singola; angoli 2D; preset YAML. v1 senza report, archivio, tempo reale, 3D, velocità.
 - Windows; venv Python 3.12 (`requires-python >=3.12`).
 - Angoli: convenzione clinica (0° = estensione) con interruttore angolo interno.
 - Motore proprio dietro `PoseBackend` con `rtmlib` (Sports2D solo come riferimento).
