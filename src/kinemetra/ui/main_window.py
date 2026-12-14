@@ -61,11 +61,12 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(central)
         self.busy = QProgressBar()
         self.busy.setRange(0, 0)
-        self.busy.setMaximumWidth(140)
+        self.busy.setMaximumWidth(180)
         self.busy.hide()
         self.statusBar().addPermanentWidget(self.busy)
         self.analysis = AnalysisController(self.view, self.graph, self.analysis_panel, self._run, self)
         self.analysis.message.connect(self.statusBar().showMessage)
+        self.analysis.seek_requested.connect(lambda i: (self.player.pause(), self.player.seek(i)))
         build_menus(self)
         self._connect()
         self.statusBar().showMessage("Apri un video (Ctrl+O) o trascinalo qui.")
@@ -219,7 +220,7 @@ class MainWindow(QMainWindow):
         def job(report):
             out = []
             for k, s in enumerate(pending, 1):
-                report(f"Esporto il taglio {k}/{len(pending)}…")
+                report(f"Esporto il taglio {k}/{len(pending)}…", (k - 1) / len(pending))
                 out.append((s, trim(src, s.start, s.end)))
             return out
 
@@ -235,11 +236,20 @@ class MainWindow(QMainWindow):
     def _run(self, fn, on_done) -> None:
         w = Worker(fn, self)
         self._worker = w
-        w.progress.connect(self.statusBar().showMessage)
+        w.progress.connect(self._on_progress)
         w.done.connect(lambda r: (self._finish(), on_done(r)))
         w.failed.connect(lambda msg: (self._finish(), self._error(msg)))
+        self.busy.setRange(0, 0)
         self.busy.show()
         w.start()
+
+    def _on_progress(self, text: str, fraction: float) -> None:
+        self.statusBar().showMessage(text)
+        if fraction >= 0:
+            self.busy.setRange(0, 100)
+            self.busy.setValue(int(100 * min(1.0, fraction)))
+        else:
+            self.busy.setRange(0, 0)
 
     def _finish(self) -> None:
         self.busy.hide()

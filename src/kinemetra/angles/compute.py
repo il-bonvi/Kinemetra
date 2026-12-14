@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 
@@ -19,6 +19,8 @@ class AngleResult:
     facing: int
     sides: tuple[str, ...]
     internal: bool
+    # id -> (tipo, indici dei punti, arco dall'estensione): serve a disegnare l'angolo sul video
+    anchors: dict[str, tuple[str, tuple[int, ...], bool]] = field(default_factory=dict)
 
 
 def _sides(requested: str, near: str) -> tuple[str, ...]:
@@ -30,7 +32,7 @@ def _sides(requested: str, near: str) -> tuple[str, ...]:
 
 
 def compute_angles(proc: Processed, preset: Preset, *, side: str | None = None,
-                   facing: int | None = None, internal: bool = False) -> AngleResult:
+                   facing: int | None = None, internal: bool = True) -> AngleResult:
     """Angoli 2D nel piano dell'immagine. `side` e `facing` sovrascrivono preset e rilevamento.
 
     Con un solo lato gli id restano quelli del preset; con "both" diventano `id_l` e `id_r`.
@@ -40,7 +42,7 @@ def compute_angles(proc: Processed, preset: Preset, *, side: str | None = None,
     if f not in (-1, 1):
         raise ValueError("Direzione dell'atleta non nota: indicala con --facing right|left.")
     sides = _sides(side or preset.side, proc.side)
-    values, unreliable = {}, {}
+    values, unreliable, anchors = {}, {}, {}
     for s in sides:
         suffix = "" if len(sides) == 1 else ("_l" if s == "left" else "_r")
         far = s != proc.side
@@ -59,5 +61,7 @@ def compute_angles(proc: Processed, preset: Preset, *, side: str | None = None,
             if far:
                 bad = np.ones_like(bad)
             values[a.id + suffix] = v
+            ext = a.type == "joint" and a.clinical == "flexion" and not internal
+            anchors[a.id + suffix] = (a.type, tuple(idx), ext)
             unreliable[a.id + suffix] = bad
-    return AngleResult(values, unreliable, f, sides, internal)
+    return AngleResult(values, unreliable, f, sides, internal, anchors)

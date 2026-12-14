@@ -12,12 +12,14 @@ from kinemetra import workflow as wf
 from kinemetra.angles import load_preset
 from kinemetra.ingest.probe import VideoInfo
 from kinemetra.ui.analysis_panel import AnalysisPanel
+from kinemetra.ui.angle_overlay import AngleLabel
 from kinemetra.ui.graph import AngleGraph
 from kinemetra.ui.video_view import VideoView
 
 
 class AnalysisController(QObject):
     message = Signal(str)
+    seek_requested = Signal(int)
 
     def __init__(self, view: VideoView, graph: AngleGraph, panel: AnalysisPanel,
                  run_job: Callable, parent=None) -> None:
@@ -40,7 +42,8 @@ class AnalysisController(QObject):
         p.run_requested.connect(self.analyze)
         p.csv_requested.connect(self.export_csv)
         p.params_changed.connect(self.recompute)
-        p.visibility_changed.connect(self._redraw_graph)
+        p.visibility_changed.connect(self._on_visibility)
+        p.goto_requested.connect(self.seek_requested.emit)
         p.skeleton_toggled.connect(lambda _on: self._draw_overlay())
         view.image_clicked.connect(self._on_click)
 
@@ -119,9 +122,11 @@ class AnalysisController(QObject):
             if click is not None:
                 n = info.n_frames
                 wf.run_tracking(video, click, start, detector=self.detector,
-                                progress=lambda i: i % 10 == 0 and report(f"Tracking {i + 1}/{n}…"))
+                                progress=lambda i: i % 10 == 0 and report(
+                                    f"Tracking {i + 1}/{n}…", 0.5 * (i + 1) / n))
                 wf.run_pose(video, info, backend=self.backend,
-                            progress=lambda i: i % 10 == 0 and report(f"Posa {i + 1}/{n}…"))
+                            progress=lambda i: i % 10 == 0 and report(
+                                f"Posa {i + 1}/{n}…", 0.5 + 0.5 * (i + 1) / n))
             return wf.load_analysis(video, size, cutoff_hz=cutoff, filter_on=filt)
 
         def done(analysis):
@@ -183,12 +188,36 @@ class AnalysisController(QObject):
                                 self.panel.visible_keys())
             self.graph.set_position(self._index)
 
+    def _on_visibility(self) -> None:
+        self._redraw_graph()
+        self._draw_overlay()
+
     def _draw_overlay(self) -> None:
         a = self.analysis
-        if a is None or not self.panel.skeleton.isChecked() or self._index >= a.n_frames:
+        if a is None or self._index >= a.n_frames:
             self.view.set_skeleton(None)
+            self.view.set_angles([])
             return
-        self.view.set_skeleton(a.proc.points[self._index, :, :2], a.proc.unreliable[self._index])
+        show = self.panel.skeleton.isChecked()
+        self.view.set_skeleton(a.proc.points[self._index, :, :2] if show else None,
+                               a.proc.unreliable[self._index])
+        self.view.set_angles(self._angle_labels())
+
+    def _angle_labels(self) -> list[AngleLabel]:
+        """Valori e archi degli angoli spuntati nella tabella, al frame corrente."""
+        r, a, i = self.result, self.analysis, self._index
+        if r is None or a is None or not self.panel.show_angles.isChecked():
+            return []
+        colors, visible = self.graph.colors(list(r.values)), self.panel.visible_keys()
+        out = []
+        for key, (kind, idx, ext) in r.anchors.items():
+            v = r.values[key][i]
+            xy = a.proc.points[i, list(idx), :2]
+            if key not in visible or not np.isfinite(v) or not np.isfinite(xy).all():
+                continue
+            out.append(AngleLabel(kind, tuple(map(tuple, xy.tolist())), f"{v:.0f}°", colors[key],
+                                  bool(r.unreliable[key][i]), ext))
+        return out
 
     def export_csv(self) -> None:
         if self.result is None or self.video is None:

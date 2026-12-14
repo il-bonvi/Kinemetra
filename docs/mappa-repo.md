@@ -11,7 +11,7 @@ Radice: `STATO.md` (tappa), `README.md` (avvio), `pyproject.toml` (extra pose/ui
 - `processing/`: `process()` e `Processed` in `pipeline.py`; `gaps.py` (buchi brevi), `filters.py` (Butterworth fase zero), `sides.py` (lato vicino, direzione).
 - `angles/`: `compute_angles()` e `AngleResult` in `compute.py`, geometria e segni in `geometry.py`, `load_preset()` e validazione in `preset.py`.
 - `presets/*.yaml`: squat, deadlift, lunge, power_clean, olympic.
-- `ui/` (PySide6): `app.py` avvio e tema, `main_window.py` finestra, scorciatoie e flusso, `player.py` riproduzione, `video_view.py` frame, scheletro e riquadri, `timeline.py` barra con marcatori, `menus.py` menu e scorciatoie, `analysis_panel.py` scheda Analisi, `analysis_controller.py` scelta atleta/analisi/overlay, `graph.py` grafico angoli, `transport.py` comandi, `segment_panel.py` elenco tagli, `segments.py` modello tagli (senza Qt), `timecode.py`, `workers.py` thread per ingest/taglio.
+- `ui/` (PySide6): `app.py` avvio e tema, `main_window.py` finestra, scorciatoie e flusso, `player.py` riproduzione, `video_view.py` frame, scheletro e riquadri, `angle_overlay.py` archi e valori degli angoli sul video, `timeline.py` barra con marcatori, `menus.py` menu e scorciatoie, `analysis_panel.py` scheda Analisi, `analysis_controller.py` scelta atleta/analisi/overlay, `graph.py` grafico angoli, `transport.py` comandi, `segment_panel.py` elenco tagli, `segments.py` modello tagli (senza Qt), `timecode.py`, `workers.py` thread per ingest/taglio.
 - Segnaposto (solo docstring): `export/` (M4), `presets/__init__.py`, `pose/mediapipe.py`.
 
 ## Test — `tests/<modulo>/`

@@ -57,7 +57,9 @@ def build_parser() -> argparse.ArgumentParser:
                    help="lato da analizzare (default: quello del preset)")
     a.add_argument("--facing", choices=["right", "left"],
                    help="verso cui e' rivolto l'atleta nell'immagine (default: rilevato)")
-    a.add_argument("--internal", action="store_true", help="angolo interno (180 = estensione)")
+    a.add_argument("--clinical", action="store_true",
+                   help="angolo clinico (0 = estensione) invece di quello interno (180 = estensione)")
+    a.add_argument("--internal", action="store_true", help=argparse.SUPPRESS)  # default, resta per compatibilita'
     a.add_argument("--cutoff", type=float, default=6.0, help="taglio del filtro in Hz (default 6)")
     a.add_argument("--no-filter", action="store_true", help="solo riempimento buchi")
     a.add_argument("--csv", action="store_true", help="scrive <video>.angles.csv")
@@ -72,7 +74,9 @@ def build_parser() -> argparse.ArgumentParser:
     n.add_argument("--view", default="lateral")
     n.add_argument("--side", choices=["auto", "left", "right", "both"])
     n.add_argument("--facing", choices=["right", "left"])
-    n.add_argument("--internal", action="store_true", help="angolo interno (180 = estensione)")
+    n.add_argument("--clinical", action="store_true",
+                   help="angolo clinico (0 = estensione) invece di quello interno (180 = estensione)")
+    n.add_argument("--internal", action="store_true", help=argparse.SUPPRESS)
     n.add_argument("--cutoff", type=float, default=6.0)
     n.add_argument("--no-filter", action="store_true")
     n.add_argument("--csv", action="store_true")

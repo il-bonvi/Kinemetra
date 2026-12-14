@@ -24,6 +24,7 @@ class AnalysisPanel(QWidget):
     params_changed = Signal()
     visibility_changed = Signal()
     skeleton_toggled = Signal(bool)
+    goto_requested = Signal(int)  # clic su min/max: frame dell'estremo
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
@@ -47,7 +48,7 @@ class AnalysisPanel(QWidget):
             self.preset.setCurrentText("squat")
         self.side = self._combo(SIDES)
         self.facing = self._combo(FACINGS)
-        self.internal = QCheckBox("Angolo interno (180° = estensione)")
+        self.clinical = QCheckBox("Angolo clinico (0° = estensione)")
         self.filter_on = QCheckBox("Filtro passa-basso")
         self.filter_on.setChecked(True)
         self.cutoff = QDoubleSpinBox()
@@ -59,16 +60,20 @@ class AnalysisPanel(QWidget):
         form.addRow("Preset", self.preset)
         form.addRow("Lato", self.side)
         form.addRow("Atleta rivolto a", self.facing)
-        form.addRow(self.internal)
+        form.addRow(self.clinical)
         form.addRow(self.filter_on, self.cutoff)
+        self.show_angles = QCheckBox("Mostra angoli sul video  [D]")
+        self.show_angles.setChecked(True)
         form.addRow(self.skeleton)
+        form.addRow(self.show_angles)
         lay.addLayout(form)
         for w in (self.preset, self.side, self.facing):
             w.currentIndexChanged.connect(lambda _=0: self.params_changed.emit())
-        for w in (self.internal, self.filter_on):
+        for w in (self.clinical, self.filter_on):
             w.toggled.connect(lambda _=False: self.params_changed.emit())
         self.cutoff.editingFinished.connect(self.params_changed.emit)
         self.skeleton.toggled.connect(self.skeleton_toggled.emit)
+        self.show_angles.toggled.connect(lambda _on: self.visibility_changed.emit())
         for w in (self.preset, self.side, self.facing, self.cutoff):
             w.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
 
@@ -80,6 +85,7 @@ class AnalysisPanel(QWidget):
         self.table.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.table.horizontalHeader().setStretchLastSection(True)
         self.table.itemChanged.connect(lambda _i: self.visibility_changed.emit())
+        self.table.cellClicked.connect(self._cell_clicked)
         lay.addWidget(self.table, 1)
         self._csv = self._button("Esporta CSV", "Salva gli angoli accanto al video", self.csv_requested.emit)
         lay.addWidget(self._csv)
@@ -102,7 +108,7 @@ class AnalysisPanel(QWidget):
 
     def params(self) -> dict:
         return {"preset": self.preset.currentText(), "side": self.side.currentData(),
-                "facing": self.facing.currentData(), "internal": self.internal.isChecked(),
+                "facing": self.facing.currentData(), "internal": not self.clinical.isChecked(),
                 "cutoff": self.cutoff.value(), "filter_on": self.filter_on.isChecked()}
 
     def set_status(self, text: str) -> None:
@@ -115,6 +121,12 @@ class AnalysisPanel(QWidget):
 
     def set_picking(self, on: bool) -> None:
         self._pick.setText("Clicca sull'atleta…  [Esc annulla]" if on else "1. Scegli atleta  [A]")
+
+    def _cell_clicked(self, row: int, col: int) -> None:
+        item = self.table.item(row, col)
+        frame = item.data(Qt.ItemDataRole.UserRole) if item and col >= 2 else None
+        if frame is not None:
+            self.goto_requested.emit(int(frame))
 
     def visible_keys(self) -> set[str]:
         return {self.table.item(r, 0).data(Qt.ItemDataRole.UserRole) for r in range(self.table.rowCount())
@@ -134,6 +146,11 @@ class AnalysisPanel(QWidget):
             cells = [name, QTableWidgetItem("—"),
                      QTableWidgetItem("—" if e is None else f"{e.minimum:.1f}° ({e.frame_min})"),
                      QTableWidgetItem("—" if e is None else f"{e.maximum:.1f}° ({e.frame_max})")]
+            if e is not None:
+                cells[2].setData(Qt.ItemDataRole.UserRole, e.frame_min)
+                cells[3].setData(Qt.ItemDataRole.UserRole, e.frame_max)
+                cells[2].setToolTip("Clic: vai al frame del minimo")
+                cells[3].setToolTip("Clic: vai al frame del massimo")
             if e is not None and not e.reliable:
                 for c in cells[2:]:
                     c.setForeground(QColor(150, 150, 150))

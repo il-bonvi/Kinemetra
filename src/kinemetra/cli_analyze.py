@@ -34,4 +34,4 @@ def cmd_analyze(args: argparse.Namespace) -> int:
     print("== angoli")
     return cli_angles.cmd_angles(argparse.Namespace(
         video=args.video, preset=args.preset, side=args.side, facing=args.facing,
-        internal=args.internal, cutoff=args.cutoff, no_filter=args.no_filter, csv=args.csv))
+        clinical=args.clinical, cutoff=args.cutoff, no_filter=args.no_filter, csv=args.csv))

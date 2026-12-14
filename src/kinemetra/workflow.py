@@ -105,7 +105,7 @@ def load_analysis(video: str | Path, frame_size: tuple[int, int], *, cutoff_hz: 
 
 
 def angles_for(a: Analysis, preset: Preset, *, side: str | None = None,
-               facing: int | None = None, internal: bool = False) -> AngleResult:
+               facing: int | None = None, internal: bool = True) -> AngleResult:
     return compute_angles(a.proc, preset, side=side, facing=facing, internal=internal)
 
 

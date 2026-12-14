@@ -8,6 +8,7 @@ from PySide6.QtGui import QColor, QImage, QPainter, QPen
 from PySide6.QtWidgets import QWidget
 
 from kinemetra.pose.skeleton import BONES, INDEX
+from kinemetra.ui.angle_overlay import AngleLabel, paint_angles
 
 _LEFT, _RIGHT, _CENTER = QColor(80, 170, 255), QColor(255, 170, 60), QColor(235, 235, 235)
 
@@ -27,6 +28,7 @@ class VideoView(QWidget):
         self._img: QImage | None = None
         self._skeleton: tuple[np.ndarray, np.ndarray] | None = None  # xy (P,2), non affidabili (P,)
         self._boxes = np.empty((0, 4))
+        self._angles: list[AngleLabel] = []
         self.picking = False
 
     def set_frame(self, frame: np.ndarray) -> None:
@@ -38,12 +40,17 @@ class VideoView(QWidget):
 
     def clear(self) -> None:
         self._img = self._skeleton = None
+        self._angles = []
         self._boxes = np.empty((0, 4))
         self.update()
 
     def set_skeleton(self, xy: np.ndarray | None, unreliable: np.ndarray | None = None) -> None:
         self._skeleton = None if xy is None else (xy, unreliable if unreliable is not None
                                                   else np.zeros(len(xy), bool))
+        self.update()
+
+    def set_angles(self, labels: list[AngleLabel]) -> None:
+        self._angles = labels
         self.update()
 
     def set_boxes(self, boxes: np.ndarray) -> None:
@@ -83,6 +90,8 @@ class VideoView(QWidget):
             p.drawRect(QRectF(self._to_widget(b[0], b[1], r), self._to_widget(b[2], b[3], r)))
         if self._skeleton is not None:
             self._paint_skeleton(p, r, *self._skeleton)
+        if self._angles:
+            paint_angles(p, self._angles, lambda x, y: self._to_widget(x, y, r))
 
     def _paint_skeleton(self, p: QPainter, r: QRectF, xy: np.ndarray, bad: np.ndarray) -> None:
         def pt(name: str):

@@ -115,7 +115,7 @@ def _proc(n=3, side="right", facing=1):
 
 
 def test_compute_single_side_uses_near_side_and_ids():
-    res = compute_angles(_proc(), load_preset("squat"))
+    res = compute_angles(_proc(), load_preset("squat"), internal=False)
     assert res.sides == ("right",) and "knee" in res.values
     assert res.values["knee"] == pytest.approx([0, 0, 0])
     assert res.values["thigh"] == pytest.approx([90, 90, 90])
@@ -144,3 +144,20 @@ def test_compute_unreliable_points_and_facing_errors():
 def test_resolve_point():
     assert resolve_point("knee", "left") == INDEX["l_knee"]
     assert resolve_point("nose", "right") == INDEX["nose"]
+
+
+def test_anchors_expose_points_for_drawing():
+    res = compute_angles(_proc(), load_preset("squat"), internal=False)
+    kind, idx, ext = res.anchors["knee"]
+    assert kind == "joint" and idx == (INDEX["r_hip"], INDEX["r_knee"], INDEX["r_ankle"]) and ext
+    assert not compute_angles(_proc(), load_preset("squat")).anchors["knee"][2]  # default: interno
+    assert res.anchors["trunk"][0] == "segment" and res.anchors["ankle"][0] == "lines"
+    assert set(res.anchors) == set(res.values)
+
+
+def test_default_is_internal_angle():
+    res = compute_angles(_proc(), load_preset("squat"))
+    assert res.internal
+    assert res.values["knee"] == pytest.approx([180, 180, 180])  # gamba distesa
+    assert res.values["ankle"] == pytest.approx([90, 90, 90])  # tibia perpendicolare al piede
+    assert res.values["trunk"] == pytest.approx([0, 0, 0])  # i segmenti non cambiano

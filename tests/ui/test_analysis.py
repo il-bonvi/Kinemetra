@@ -8,6 +8,7 @@ pytest.importorskip("PySide6")
 pytest.importorskip("cv2")
 pytest.importorskip("pyqtgraph")
 
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication
 
 from kinemetra import workflow as wf
@@ -87,8 +88,9 @@ def test_pick_analyze_and_reload(win, clip):
     # angoli: opzioni del pannello ricalcolano subito
     win.analysis_panel.preset.setCurrentText("deadlift")
     assert "knee" in an.result.values
-    win.analysis_panel.internal.setChecked(True)
-    assert an.result.internal
+    assert an.result.internal  # default: angolo interno
+    win.analysis_panel.clinical.setChecked(True)
+    assert not an.result.internal
     # ripartenza: l'analisi accanto al video si carica da sola
     w2 = MainWindow()
     try:
@@ -119,3 +121,49 @@ def test_csv_export(win, clip):
     an.export_csv()
     csv = win.working.with_suffix(".angles.csv")
     assert csv.is_file() and csv.read_text().splitlines()[0].startswith("frame,time_s,knee")
+
+
+@needs_ffmpeg
+def test_angle_labels_follow_table_checks_and_toggle(win, clip):
+    _open(win, clip)
+    an = win.analysis
+    an.start_pick()
+    _wait(win)
+    an._on_click(80, 60)
+    an.analyze()
+    _wait(win)
+    win.player.seek(25)
+    kinds = {lab.kind for lab in win.view._angles}
+    assert {"joint", "segment", "lines"} <= kinds
+    n = len(win.view._angles)
+    win.analysis_panel.table.item(0, 0).setCheckState(Qt.CheckState.Unchecked)
+    assert len(win.view._angles) == n - 1
+    win.analysis_panel.show_angles.setChecked(False)
+    assert win.view._angles == []
+
+
+@needs_ffmpeg
+def test_click_on_max_jumps_to_frame(win, clip):
+    _open(win, clip)
+    an = win.analysis
+    an.start_pick()
+    _wait(win)
+    an._on_click(80, 60)
+    an.analyze()
+    _wait(win)
+    t = win.analysis_panel.table
+    row = next(r for r in range(t.rowCount()) if t.item(r, 0).text() == "knee")
+    frame = t.item(row, 3).data(Qt.ItemDataRole.UserRole)
+    win.player.seek(0)
+    t.cellClicked.emit(row, 3)
+    assert win.player.index == frame == int(an.result.values["knee"].argmax())
+
+
+def test_worker_progress_carries_fraction():
+    from kinemetra.ui.workers import Worker
+    app = QApplication.instance() or QApplication([])
+    got = []
+    w = Worker(lambda report: (report("a"), report("b", 0.5)))
+    w.progress.connect(lambda t, f: got.append((t, f)))
+    w.run()  # sincrono: basta per i segnali diretti
+    assert got == [("a", -1.0), ("b", 0.5)]

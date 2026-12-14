@@ -43,3 +43,4 @@ def build_menus(win) -> None:
     act(a, "Analizza (tracking, posa, angoli)", ["Ctrl+R"], an.analyze)
     act(a, "Esporta angoli in CSV", ["Ctrl+Shift+E"], an.export_csv)
     act(a, "Mostra / nascondi scheletro", ["S"], win.analysis_panel.skeleton.toggle)
+    act(a, "Mostra / nascondi angoli sul video", ["D"], win.analysis_panel.show_angles.toggle)

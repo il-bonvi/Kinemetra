@@ -20,10 +20,10 @@ def cmd_angles(args: argparse.Namespace) -> int:
                    frame_size=size, track=_track)
     preset = load_preset(args.preset)
     facing = {"right": 1, "left": -1}.get(args.facing)
-    res = compute_angles(proc, preset, side=args.side, facing=facing, internal=args.internal)
+    res = compute_angles(proc, preset, side=args.side, facing=facing, internal=not args.clinical)
 
     name = {1: "destra", -1: "sinistra"}[res.facing]
-    conv = "angolo interno (180 = estensione)" if res.internal else "clinica (0 = estensione)"
+    conv = "angolo interno (180 = estensione)" if res.internal else "clinico (0 = estensione)"
     print(f"preset {preset.name} · lato vicino {proc.side} · atleta rivolto a {name} · {conv}")
     print("angoli 2D nel piano dell'immagine")
     print(f"{'angolo':<12}{'min':>8}{'frame':>7}{'max':>8}{'frame':>7}")
