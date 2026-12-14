@@ -15,7 +15,8 @@ class FFmpegError(RuntimeError):
 def find_executable(name: str) -> str:
     """Trova `ffmpeg` o `ffprobe`.
 
-    Ordine: variabile KINEMETRA_FFMPEG (cartella o eseguibile), poi PATH.
+    Ordine: variabile KINEMETRA_FFMPEG (cartella o eseguibile), PATH, poi (Windows) i punti
+    dove winget installa ffmpeg, per i terminali che non hanno ancora il PATH aggiornato.
     """
     env = os.environ.get("KINEMETRA_FFMPEG")
     if env:
@@ -33,11 +34,31 @@ def find_executable(name: str) -> str:
     found = shutil.which(name)
     if found:
         return found
+    found = _winget_fallback(name)
+    if found:
+        return found
     raise FFmpegError(
         f"{name} non trovato. Installalo e aggiungilo al PATH, oppure imposta "
         "KINEMETRA_FFMPEG con la cartella che contiene ffmpeg e ffprobe "
         "(Windows: `winget install Gyan.FFmpeg`)."
     )
+
+
+def _winget_fallback(name: str) -> str | None:
+    """Cerca `name` nelle cartelle di winget (Links e Packages) sotto LOCALAPPDATA."""
+    base = os.environ.get("LOCALAPPDATA")
+    if not base:
+        return None
+    winget = Path(base) / "Microsoft" / "WinGet"
+    for exe in (f"{name}.exe", name):
+        link = winget / "Links" / exe
+        if link.is_file():
+            return str(link)
+    pkgs = winget / "Packages"
+    if pkgs.is_dir():
+        for cand in sorted(pkgs.glob(f"Gyan.FFmpeg*/**/bin/{name}.exe")):
+            return str(cand)
+    return None
 
 
 def run(args: list[str]) -> str:

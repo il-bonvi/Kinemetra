@@ -4,14 +4,32 @@ App desktop per analizzare tecnicamente le alzate da video: rilevamento automati
 
 Stato e regole di lavoro: vedi `STATO.md`.
 
+## Installazione pulita (Windows)
+Da PowerShell, una volta sola per computer:
+```
+winget install Python.Python.3.12
+winget install Gyan.FFmpeg
+```
+Chiudi e riapri PowerShell (serve perché Python e ffmpeg entrino nel PATH). Poi, nella cartella della repo:
+```
+py -3.12 -m venv .venv
+.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+pip install -e ".[dev,pose,ui]"
+```
+Se l'attivazione è bloccata: `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`, poi riprova.
+
+Verifica: `ffmpeg -version`, `ffprobe -version` e `kinemetra --help` devono rispondere senza errori; poi `pytest tests/test_smoke.py`. Kinemetra cerca ffmpeg anche nelle cartelle di winget, quindi di solito funziona anche se il terminale non ha il PATH aggiornato. Se `ffprobe` non viene comunque trovato: riapri il terminale, oppure imposta `KINEMETRA_FFMPEG` con la cartella che contiene `ffmpeg.exe` e `ffprobe.exe`. Alla prima analisi i modelli vengono scaricati (serve internet, una volta).
+
+Ogni nuova sessione: `.venv\Scripts\Activate.ps1`, poi i comandi sotto.
+
 ## Avvio
 ```
-pip install -e ".[dev,pose,ui]"
-kinemetra --help
 kinemetra ui [VIDEO]
 kinemetra analyze VIDEO --preset squat --csv
+kinemetra --help
 ```
-Presets: squat, deadlift, lunge, power_clean, olympic (o un file .yaml). Richiede ffmpeg nel PATH (o KINEMETRA_FFMPEG).
+Presets: squat, deadlift, lunge, power_clean, olympic (o un file .yaml).
 
 ## Interfaccia (taglio e navigazione)
 `kinemetra ui` apre il player. Apri con Ctrl+O o trascinando il file (viene convertito a fps costanti).

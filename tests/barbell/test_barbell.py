@@ -1,0 +1,90 @@
+import numpy as np
+import pytest
+
+from kinemetra.barbell import Detection, Scale, bar_metrics, build_trajectory
+from kinemetra.barbell.metrics import write_bar_csv
+from kinemetra.barbell.run import detect_video
+from kinemetra.barbell.scale import from_plate, from_reference
+
+FPS = 60.0
+D_PX = 90.0  # 450 mm -> 5 mm/px
+
+
+def det(cx, cy, d=D_PX, label="plate", score=0.9):
+    return Detection((cx - d / 2, cy - d / 2, cx + d / 2, cy + d / 2), score, label)
+
+
+def lift_frames(n=120):
+    """Disco: scende di 100 px (0,5 m) in 1 s, poi sale di 100 px in 1 s (moto sinusoidale)."""
+    t = np.arange(n) / FPS
+    y = 300 + 50 * (1 - np.cos(np.pi * t))
+    # y cresce (verso il basso) da 300 a 400 in 1 s, poi risale a 300
+    return [[det(500, float(v))] for v in y], y
+
+
+def test_scale_from_plate_and_reference():
+    s = from_plate([det(0, 0), det(1, 1), det(2, 2, d=92)])
+    assert s.mm_per_px == pytest.approx(5.0, rel=0.02) and s.method == "plate"
+    r = from_reference((0, 0), (0, 200), 1000)
+    assert r.mm_per_px == pytest.approx(5.0)
+    with pytest.raises(ValueError):
+        from_reference((1, 1), (1, 1), 100)
+    with pytest.raises(ValueError):
+        Scale(0, "plate")
+    with pytest.raises(ValueError):
+        from_plate([])
+
+
+def test_metrics_on_synthetic_lift():
+    per_frame, _ = lift_frames()
+    traj = build_trajectory(per_frame, 0, (500, 300), FPS)
+    bm = bar_metrics(traj, Scale(5.0, "plate"))
+    assert bm.range_m == pytest.approx(0.5, abs=0.01)
+    assert bm.horizontal_m < 0.01
+    assert bm.up_time_s == pytest.approx(1.0, abs=0.05)
+    assert bm.up_mean_ms == pytest.approx(0.5, abs=0.05)
+    # picco sinusoidale = pi/2 * media
+    assert bm.up_peak_ms == pytest.approx(0.5 * np.pi / 2, rel=0.05)
+    assert bm.down_peak_ms == pytest.approx(0.5 * np.pi / 2, rel=0.05)
+
+
+def test_follows_clicked_object_among_distractors_and_fills_gaps():
+    per_frame, y = lift_frames()
+    for i in range(len(per_frame)):
+        per_frame[i].append(det(100, 350, label="plate"))   # altro disco fermo
+    per_frame[40] = [d for d in per_frame[40] if d.center[0] != 500]     # buco di 1 frame
+    for i in (60, 61, 62):
+        per_frame[i] = [d for d in per_frame[i] if d.center[0] != 500]   # buco di 3 frame
+    traj = build_trajectory(per_frame, 10, (505, float(y[10])), FPS)
+    assert traj.valid.all()
+    assert np.nanmax(np.abs(traj.xy[:, 0] - 500)) < 1.0
+    assert np.nanmax(np.abs(traj.xy[:, 1] - y)) < 1.5
+
+
+def test_long_gap_stays_invalid_and_label_filter():
+    per_frame, _ = lift_frames()
+    for i in range(50, 80):
+        per_frame[i] = []
+    traj = build_trajectory(per_frame, 0, (500, 300), FPS, label="plate")
+    assert not traj.valid[50:80].any() and traj.valid[:40].all() and traj.valid[90:].all()
+    bm = bar_metrics(traj, Scale(5.0, "plate"))
+    assert np.isnan(bm.vy[60])
+    with pytest.raises(ValueError):
+        build_trajectory(per_frame, 0, (500, 300), FPS, label="dumbbell")
+
+
+def test_detect_video_and_csv(tmp_path):
+    class Fake:
+        name = "fake"
+
+        def detect(self, frame):
+            return [det(10, 10)]
+
+    out = detect_video((np.zeros((4, 4, 3), np.uint8) for _ in range(3)), Fake())
+    assert len(out) == 3 and out[0][0].label == "plate"
+    per_frame, _ = lift_frames()
+    bm = bar_metrics(build_trajectory(per_frame, 0, (500, 300), FPS), Scale(5.0, "plate"))
+    p = tmp_path / "bar.csv"
+    write_bar_csv(p, bm)
+    lines = p.read_text().splitlines()
+    assert lines[0].startswith("t_s,x_m") and len(lines) == 121
