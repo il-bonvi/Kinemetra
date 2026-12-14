@@ -88,3 +88,47 @@ def test_detect_video_and_csv(tmp_path):
     write_bar_csv(p, bm)
     lines = p.read_text().splitlines()
     assert lines[0].startswith("t_s,x_m") and len(lines) == 121
+
+
+def test_pick_inside_near_and_far():
+    from kinemetra.barbell.trajectory import pick
+    a, b = det(100, 100), det(300, 100)
+    assert pick([a, b], (110, 90)) is a
+    assert pick([a, b], (300 + 50, 100)) is b          # fuori dal riquadro ma entro un diametro
+    with pytest.raises(ValueError):
+        pick([a, b], (200, 400))
+
+
+def test_from_sizes():
+    from kinemetra.barbell.scale import from_sizes
+    assert from_sizes([90, np.nan, 0, 90], 450).mm_per_px == pytest.approx(5.0)
+    with pytest.raises(ValueError):
+        from_sizes([np.nan], 450)
+
+
+def test_store_roundtrip_and_cache(tmp_path):
+    from kinemetra.barbell.store import cache_path, load_detections, save_detections
+    video = tmp_path / "x.kinemetra.mp4"
+    frames = [[det(10, 10)], [], [det(20, 20, label="dumbbell", score=0.7)]]
+    save_detections(video, frames, "m1")
+    assert cache_path(video).name == "x.kinemetra.bar.json"
+    back = load_detections(video, "m1")
+    assert back == frames
+    assert load_detections(video, "altro") is None
+    cache_path(video).write_text("{rotto")
+    assert load_detections(video) is None
+
+
+def test_hough_finds_a_drawn_disc():
+    cv2 = pytest.importorskip("cv2")
+    from kinemetra.barbell.hough import HoughBackend
+    img = np.full((360, 480, 3), 40, np.uint8)
+    cv2.circle(img, (240, 180), 70, (230, 230, 230), -1)
+    cv2.circle(img, (240, 180), 25, (90, 90, 90), -1)
+    dets = HoughBackend().detect(img)
+    assert dets, "nessun cerchio trovato"
+    best = min(dets, key=lambda d: abs(d.center[0] - 240) + abs(d.center[1] - 180))
+    assert abs(best.size - 140) < 14 and best.label == "plate"
+    assert all(type(v) is float for d in dets for v in (*d.box, d.score))  # serializzabili in JSON
+    from kinemetra.barbell.store import save_detections
+    save_detections(__import__('tempfile').mkdtemp() + '/v.mp4', [dets], 'hough')

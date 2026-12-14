@@ -7,14 +7,9 @@ from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QImage, QPainter, QPen
 from PySide6.QtWidgets import QWidget
 
-from kinemetra.pose.skeleton import BONES, INDEX
 from kinemetra.ui.angle_overlay import AngleLabel, paint_angles
+from kinemetra.ui.overlay_paint import paint_bar, paint_skeleton
 
-_LEFT, _RIGHT, _CENTER = QColor(80, 170, 255), QColor(255, 170, 60), QColor(235, 235, 235)
-
-
-def _bone_color(a: str) -> QColor:
-    return _LEFT if a.startswith("l_") else _RIGHT if a.startswith("r_") else _CENTER
 
 
 class VideoView(QWidget):
@@ -25,21 +20,69 @@ class VideoView(QWidget):
         super().__init__(parent)
         self.setAcceptDrops(True)
         self.setMinimumSize(360, 240)
-        self._img: QImage | None = None
+        self._img: QImage | None = None   # immagine mostrata (gia' ridotta alla finestra)
+        self._rgb: np.ndarray | None = None  # buffer che sostiene _img
+        self._frame: np.ndarray | None = None  # frame originale BGR
+        self._w = self._h = 0              # dimensioni del video: le coordinate sono in questi pixel
+        self.fast = False                  # in riproduzione: ridimensionamento veloce
         self._skeleton: tuple[np.ndarray, np.ndarray] | None = None  # xy (P,2), non affidabili (P,)
         self._boxes = np.empty((0, 4))
         self._angles: list[AngleLabel] = []
+        self.skeleton_side: str | None = None  # None = entrambi, altrimenti "left" / "right"
+        self.view_mode = "video"  # video | black (solo scheletro) | side (originale e scheletro)
         self.picking = False
+        self.pick_mode = "athlete"  # chi ha chiesto il clic: athlete, bar o scale
+        self._bar: tuple | None = None  # (percorso (n,2), posizione (x,y), diametro, segni)
 
     def set_frame(self, frame: np.ndarray) -> None:
         """Mostra un frame BGR (altezza x larghezza x 3, uint8)."""
-        h, w = frame.shape[:2]
-        rgb = np.ascontiguousarray(frame[:, :, ::-1])
-        self._img = QImage(rgb.data, w, h, 3 * w, QImage.Format.Format_RGB888).copy()
+        self._frame = frame
+        self._h, self._w = frame.shape[:2]
+        self._rebuild()
         self.update()
 
+    def set_fast(self, on: bool) -> None:
+        """Riproduzione: ridimensionamento lineare (veloce); in pausa, di qualita' (area)."""
+        if on != self.fast:
+            self.fast = on
+            if not on and self._frame is not None:
+                self._rebuild()
+                self.update()
+
+    def set_view_mode(self, mode: str) -> None:
+        self.view_mode = mode
+        if self._frame is not None:
+            self._rebuild()
+        self.update()
+
+    def _mode(self) -> str:
+        """Durante la scelta con il clic serve vedere il video: lo sfondo nero si sospende."""
+        return "video" if self.picking and self.view_mode == "black" else self.view_mode
+
+    def _rebuild(self) -> None:
+        """Riduce il frame alla dimensione mostrata e lo converte in RGB: il costo dipende dalla
+        finestra e non dal video (un frame 4K si disegna come uno Full HD)."""
+        import cv2
+
+        frame, w, h = self._frame, self._w, self._h
+        dpr = self.devicePixelRatioF()
+        area = self.width() / 2 if self._mode() == "side" else self.width()
+        k = min(area * dpr / w, self.height() * dpr / h)
+        if k < 0.9:
+            size = (max(2, int(w * k)), max(2, int(h * k)))
+            frame = cv2.resize(frame, size, interpolation=cv2.INTER_LINEAR if self.fast
+                               else cv2.INTER_AREA)
+        self._rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+        ih, iw = self._rgb.shape[:2]
+        self._img = QImage(self._rgb.data, iw, ih, self._rgb.strides[0], QImage.Format.Format_RGB888)
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        if self._frame is not None:
+            self._rebuild()
+
     def clear(self) -> None:
-        self._img = self._skeleton = None
+        self._img = self._skeleton = self._rgb = self._frame = None
         self._angles = []
         self._boxes = np.empty((0, 4))
         self.update()
@@ -57,21 +100,36 @@ class VideoView(QWidget):
         self._boxes = np.asarray(boxes, dtype=float).reshape(-1, 4)
         self.update()
 
-    def set_picking(self, on: bool) -> None:
+    def set_bar(self, path: np.ndarray | None, current: tuple[float, float] | None = None,
+                diameter: float = 0.0, marks: list[tuple[float, float]] | None = None) -> None:
+        """Traiettoria dell'attrezzo (pixel), posizione corrente con cerchio e punti di scala."""
+        self._bar = None if path is None and not marks else (path, current, diameter, marks or [])
+        self.update()
+
+    def set_picking(self, on: bool, mode: str = "athlete") -> None:
         self.picking = on
+        self.pick_mode = mode
         self.setCursor(Qt.CursorShape.CrossCursor if on else Qt.CursorShape.ArrowCursor)
         if not on:
             self._boxes = np.empty((0, 4))
         self.update()
 
-    def _rect(self) -> QRectF:
-        scale = min(self.width() / self._img.width(), self.height() / self._img.height())
-        w, h = self._img.width() * scale, self._img.height() * scale
-        return QRectF((self.width() - w) / 2, (self.height() - h) / 2, w, h)
+    def _fit(self, x0: float, width: float) -> QRectF:
+        scale = min(width / self._w, self.height() / self._h)
+        w, h = self._w * scale, self._h * scale
+        return QRectF(x0 + (width - w) / 2, (self.height() - h) / 2, w, h)
+
+    def _rects(self) -> tuple[QRectF, QRectF]:
+        """(riquadro dell'originale, riquadro dove si disegnano scheletro e angoli)."""
+        if self._mode() == "side":
+            half = self.width() / 2
+            return self._fit(0, half), self._fit(half, half)
+        r = self._fit(0, self.width())
+        return r, r
 
     def _to_widget(self, x: float, y: float, r: QRectF) -> QPointF:
-        return QPointF(r.left() + x / self._img.width() * r.width(),
-                       r.top() + y / self._img.height() * r.height())
+        return QPointF(r.left() + x / self._w * r.width(),
+                       r.top() + y / self._h * r.height())
 
     def paintEvent(self, _event) -> None:
         p = QPainter(self)
@@ -81,48 +139,36 @@ class VideoView(QWidget):
             p.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter,
                        "Trascina qui un video\noppure Ctrl+O")
             return
-        r = self._rect()
-        p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
-        p.drawImage(r, self._img)
+        left, r = self._rects()
+        mode = self._mode()
+        if mode == "black" or mode == "side":
+            p.fillRect(r, QColor(0, 0, 0))
+        if mode != "black":
+            # l'immagine e' gia' della dimensione mostrata: niente interpolazione se coincide
+            p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform,
+                            abs(self._img.width() - left.width()) > 2 and not self.fast)
+            p.drawImage(left, self._img)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         for b in self._boxes:
             p.setPen(QPen(QColor(60, 220, 120), 2))
-            p.drawRect(QRectF(self._to_widget(b[0], b[1], r), self._to_widget(b[2], b[3], r)))
+            p.drawRect(QRectF(self._to_widget(b[0], b[1], left), self._to_widget(b[2], b[3], left)))
+        if self._bar is not None:
+            paint_bar(p, lambda x, y: self._to_widget(x, y, r), *self._bar)
         if self._skeleton is not None:
-            self._paint_skeleton(p, r, *self._skeleton)
+            paint_skeleton(p, lambda x, y: self._to_widget(x, y, r), *self._skeleton, self.skeleton_side)
         if self._angles:
             paint_angles(p, self._angles, lambda x, y: self._to_widget(x, y, r))
-
-    def _paint_skeleton(self, p: QPainter, r: QRectF, xy: np.ndarray, bad: np.ndarray) -> None:
-        def pt(name: str):
-            i = INDEX[name]
-            return None if not np.isfinite(xy[i]).all() else (i, self._to_widget(*xy[i], r))
-
-        for a, b in BONES:
-            pa, pb = pt(a), pt(b)
-            if pa and pb:
-                c = QColor(_bone_color(a))
-                dim = bad[pa[0]] or bad[pb[0]]
-                c.setAlpha(80 if dim else 230)
-                p.setPen(QPen(c, 2, Qt.PenStyle.DashLine if dim else Qt.PenStyle.SolidLine))
-                p.drawLine(pa[1], pb[1])
-        for name, i in INDEX.items():
-            q = pt(name)
-            if q:
-                c = QColor(_bone_color(name))
-                c.setAlpha(80 if bad[i] else 255)
-                p.setPen(Qt.PenStyle.NoPen)
-                p.setBrush(c)
-                p.drawEllipse(q[1], 3.5, 3.5)
 
     def mousePressEvent(self, e) -> None:
         if not (self.picking and self._img is not None and e.button() == Qt.MouseButton.LeftButton):
             return
-        r = self._rect()
-        x = (e.position().x() - r.left()) / r.width() * self._img.width()
-        y = (e.position().y() - r.top()) / r.height() * self._img.height()
-        if 0 <= x <= self._img.width() and 0 <= y <= self._img.height():
-            self.image_clicked.emit(x, y)
+        left, right = self._rects()
+        for r in (left, right) if right != left else (left,):  # in affiancato vale anche il destro
+            x = (e.position().x() - r.left()) / r.width() * self._w
+            y = (e.position().y() - r.top()) / r.height() * self._h
+            if 0 <= x <= self._w and 0 <= y <= self._h:
+                self.image_clicked.emit(x, y)
+                return
 
     def dragEnterEvent(self, event) -> None:
         if event.mimeData().hasUrls():

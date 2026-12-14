@@ -167,3 +167,77 @@ def test_worker_progress_carries_fraction():
     w.progress.connect(lambda t, f: got.append((t, f)))
     w.run()  # sincrono: basta per i segnali diretti
     assert got == [("a", -1.0), ("b", 0.5)]
+
+
+@needs_ffmpeg
+def test_frame_change_does_not_redraw_graph(win, clip):
+    """Regressione: set_current faceva ricostruire il grafico a ogni frame (riproduzione a scatti)."""
+    _open(win, clip)
+    an = win.analysis
+    an.start_pick()
+    _wait(win)
+    an._on_click(80, 60)
+    an.analyze()
+    _wait(win)
+    calls = []
+    orig = an.graph.set_data
+    an.graph.set_data = lambda *a, **k: (calls.append(1), orig(*a, **k))
+    for i in range(5, 15):
+        win.player.seek(i)
+    assert calls == []
+    # ...ma spuntare un angolo deve ridisegnarlo
+    win.analysis_panel.table.item(0, 0).setCheckState(Qt.CheckState.Unchecked)
+    assert calls
+
+
+@needs_ffmpeg
+def test_skeleton_side_option_reaches_the_view(win, clip):
+    _open(win, clip)
+    an = win.analysis
+    an.start_pick()
+    _wait(win)
+    an._on_click(80, 60)
+    an.analyze()
+    _wait(win)
+    pn = win.analysis_panel
+    assert win.view.skeleton_side is None and pn.skeleton_side_value() is None
+    pn.skeleton_side.setCurrentIndex(pn.skeleton_side.findData("right"))
+    assert win.view.skeleton_side == "right"
+    pn.skeleton_side.setCurrentIndex(pn.skeleton_side.findData("left"))
+    assert win.view.skeleton_side == "left"
+    from kinemetra.ui.export_dialog import ExportDialog
+    dlg = ExportDialog(False, False, pn.skeleton_side_value())
+    assert dlg.options(None, None).skeleton_side == "left"
+
+
+@needs_ffmpeg
+def test_view_modes_and_click_mapping(win, clip):
+    _open(win, clip)
+    v = win.view
+    left, right = v._rects()
+    assert left == right                             # video: un solo riquadro
+    win.transport.cycle_view()                       # solo scheletro
+    assert v.view_mode == "black"
+    win.transport.cycle_view()                       # affiancati
+    assert v.view_mode == "side"
+    left, right = v._rects()
+    assert left.right() <= right.left() + 1 and left.width() < v.width() / 2 + 1
+    # in affiancato il clic vale su entrambi i riquadri (stesso punto del video)
+    got = []
+    v.image_clicked.connect(lambda x, y: got.append((round(x), round(y))))
+    v.picking = True
+    from PySide6.QtCore import QPointF, Qt
+    from PySide6.QtGui import QMouseEvent
+    from PySide6.QtCore import QEvent
+
+    def click(pt):
+        v.mousePressEvent(QMouseEvent(QEvent.Type.MouseButtonPress, pt, pt, Qt.MouseButton.LeftButton,
+                                      Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier))
+
+    click(QPointF(left.center()))
+    click(QPointF(right.center()))
+    assert got[0] == got[1] and abs(got[0][0] - v._w / 2) <= 1
+    v.picking = False
+    # la riproduzione parte con tutte le velocita'
+    from kinemetra.ui.transport import SPEEDS
+    assert max(SPEEDS) >= 8

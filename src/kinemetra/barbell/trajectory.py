@@ -25,6 +25,22 @@ class Trajectory:
     label: str
 
 
+def pick(detections: list[Detection], xy: tuple[float, float]) -> Detection:
+    """L'oggetto cliccato: quello il cui riquadro contiene il punto (il piu' vicino al centro),
+    altrimenti il piu' vicino purche' entro un diametro."""
+    def dist(d: Detection) -> float:
+        return float(np.hypot(d.center[0] - xy[0], d.center[1] - xy[1]))
+
+    inside = [d for d in detections
+              if d.box[0] <= xy[0] <= d.box[2] and d.box[1] <= xy[1] <= d.box[3]]
+    if inside:
+        return min(inside, key=dist)
+    near = [d for d in detections if dist(d) <= d.size]
+    if near:
+        return min(near, key=dist)
+    raise ValueError("Nessun oggetto vicino al clic.")
+
+
 def follow(per_frame: list[list[Detection]], start_frame: int, start_xy: tuple[float, float],
            label: str | None = None, min_score: float = MIN_SCORE, max_jump: float = 1.5):
     """Segue l'oggetto cliccato: prende il piu' vicino al punto e poi, di frame in frame, il

@@ -11,6 +11,9 @@ from PySide6.QtWidgets import (QFileDialog, QHBoxLayout, QMainWindow, QMessageBo
 from kinemetra.ingest import ingest, trim
 from kinemetra.ui.analysis_controller import AnalysisController
 from kinemetra.ui.analysis_panel import AnalysisPanel
+from kinemetra.ui.bar_controller import BarController
+from kinemetra.ui.bar_graph import BarGraph
+from kinemetra.ui.bar_panel import BarPanel
 from kinemetra.ui.graph import AngleGraph
 from kinemetra.ui.menus import build_menus
 from kinemetra.ui.player import PlayerController
@@ -42,15 +45,19 @@ class MainWindow(QMainWindow):
         self.transport, self.panel = TransportBar(), SegmentPanel()
         self.graph, self.analysis_panel = AngleGraph(), AnalysisPanel()
         self.graph.hide()
+        self.bar_graph, self.bar_panel = BarGraph(), BarPanel()
+        self.bar_graph.hide()
         tabs = QTabWidget()
         tabs.addTab(self.panel, "Tagli")
         tabs.addTab(self.analysis_panel, "Analisi")
+        tabs.addTab(self.bar_panel, "Bilanciere")
         tabs.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         tabs.setMinimumWidth(300)
         self.tabs = tabs
         left = QVBoxLayout()
         left.addWidget(self.view, 3)
         left.addWidget(self.graph, 1)
+        left.addWidget(self.bar_graph, 1)
         left.addWidget(self.timeline)
         left.addWidget(self.transport)
         root = QHBoxLayout()
@@ -67,6 +74,12 @@ class MainWindow(QMainWindow):
         self.analysis = AnalysisController(self.view, self.graph, self.analysis_panel, self._run, self)
         self.analysis.message.connect(self.statusBar().showMessage)
         self.analysis.seek_requested.connect(lambda i: (self.player.pause(), self.player.seek(i)))
+        self.bar = BarController(self.view, self.bar_graph, self.bar_panel, self._run, self)
+        self.bar.message.connect(self.statusBar().showMessage)
+        self.bar.seek_requested.connect(lambda i: (self.player.pause(), self.player.seek(i)))
+        self.bar.state_changed.connect(self._update_graphs)
+        self.analysis.result_changed.connect(self._update_graphs)
+        tabs.currentChanged.connect(lambda _i: self._update_graphs())
         build_menus(self)
         self._connect()
         self.statusBar().showMessage("Apri un video (Ctrl+O) o trascinalo qui.")
@@ -76,11 +89,13 @@ class MainWindow(QMainWindow):
         p, tr, pn = self.player, self.transport, self.panel
         p.frame_changed.connect(self._on_frame)
         p.playing_changed.connect(tr.set_playing)
+        p.playing_changed.connect(self.view.set_fast)
         tr.step.connect(p.step)
         tr.to_start.connect(lambda: (p.pause(), p.seek(0)))
         tr.to_end.connect(lambda: (p.pause(), p.seek(p.n_frames - 1)))
         tr.play_toggled.connect(p.toggle)
         tr.speed_changed.connect(p.set_speed)
+        tr.view_changed.connect(self.view.set_view_mode)
         self.timeline.seek_requested.connect(lambda i: (p.pause(), p.seek(i)))
         self.graph.seek_requested.connect(lambda i: (p.pause(), p.seek(i)))
         self.view.file_dropped.connect(self.open_path)
@@ -118,6 +133,7 @@ class MainWindow(QMainWindow):
         self.player.loop = None
         self.player.load(self.working, o.fps, o.n_frames)
         self.analysis.set_video(self.working, o)
+        self.bar.set_video(self.working, o)
         self.timeline.set_length(o.n_frames)
         self.panel.set_enabled(True)
         self._refresh()
@@ -133,6 +149,17 @@ class MainWindow(QMainWindow):
         p = self.player
         self.transport.set_time(f"frame {i + 1}/{p.n_frames}   {format_time(i, p.fps)}")
         self.analysis.on_frame(i, frame)
+        self.bar.on_frame(i, frame)
+
+    def _update_graphs(self) -> None:
+        """Un solo grafico alla volta, quello della scheda attiva."""
+        on_bar = self.tabs.currentWidget() is self.bar_panel
+        self.bar_graph.setVisible(on_bar and self.bar.has_graph())
+        self.graph.setVisible(not on_bar and self.analysis.result is not None)
+
+    def cancel_pick(self) -> None:
+        self.analysis.cancel_pick()
+        self.bar.cancel()
 
     def _refresh(self) -> None:
         p = self.player
@@ -188,20 +215,14 @@ class MainWindow(QMainWindow):
                                      "Ctrl+E per esportare.")
 
     def open_compare(self) -> None:
-        """Apre il confronto con questo video come alzata A (usa i marcatori I/O come intervallo)."""
-        from kinemetra.ui.compare_window import CompareWindow, lift_from_analysis
+        from kinemetra.ui.compare_window import open_from_main
 
-        ctrl = self.analysis
-        if ctrl.result is None or ctrl.video is None:
-            self.statusBar().showMessage("Per confrontare serve prima l'analisi di questo video.")
-            return
-        win = CompareWindow(self.analysis_panel.params(), self)
-        a_lift, path, fps, n = lift_from_analysis(ctrl, ctrl.video.name.removesuffix(".kinemetra.mp4"),
-                                                  self.mark_in, self.mark_out)
-        win.set_lift(win.pa, a_lift, path, fps, n)
-        win.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
-        win.show()
-        self._compare = win
+        open_from_main(self)
+
+    def export_annotated(self) -> None:
+        from kinemetra.ui.annotated_export import run_export
+
+        run_export(self)
 
     def open_segment_clip(self) -> None:
         """Apre il clip esportato del taglio selezionato (per analizzarlo)."""

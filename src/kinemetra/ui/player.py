@@ -5,6 +5,7 @@ from __future__ import annotations
 from PySide6.QtCore import QElapsedTimer, QObject, QTimer, Qt, Signal
 
 from kinemetra.ingest.frames import FrameReader
+from kinemetra.ui.prefetch import Prefetch
 
 
 class PlayerController(QObject):
@@ -14,6 +15,8 @@ class PlayerController(QObject):
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
         self._reader: FrameReader | None = None
+        self._path = None
+        self._pf: Prefetch | None = None
         self.n_frames = 0
         self.fps = 25.0
         self.index = 0
@@ -36,7 +39,7 @@ class PlayerController(QObject):
 
     def load(self, path, fps: float, n_frames: int) -> None:
         self.close()
-        self._reader = FrameReader(path)
+        self._reader, self._path = FrameReader(path), path
         self.fps, self.n_frames, self.index = fps, n_frames, 0
         self.seek(0)
 
@@ -71,10 +74,12 @@ class PlayerController(QObject):
         elif self.index >= self.n_frames - 1:
             self.seek(0)
         self._restart_clock()
+        self._start_prefetch()
         self._timer.start()
         self.playing_changed.emit(True)
 
     def pause(self) -> None:
+        self._stop_prefetch()
         if self.playing:
             self._timer.stop()
             self.playing_changed.emit(False)
@@ -86,6 +91,17 @@ class PlayerController(QObject):
         self.speed = speed
         if self.playing:
             self._restart_clock()
+
+    def _start_prefetch(self) -> None:
+        self._stop_prefetch()
+        end = self.loop[1] if self.loop else self.n_frames - 1
+        if self.index < end:
+            self._pf = Prefetch(self._path, self.index + 1, end)
+
+    def _stop_prefetch(self) -> None:
+        if self._pf:
+            self._pf.stop()
+            self._pf = None
 
     def _restart_clock(self) -> None:
         self._f0 = self.index
@@ -100,8 +116,12 @@ class PlayerController(QObject):
             if self.loop:
                 self.seek(self.loop[0])
                 self._restart_clock()
+                self._start_prefetch()
                 return
             self.seek(end)
             self.pause()
             return
-        self.seek(target)
+        got = self._pf.latest(target) if self._pf else None
+        if got is not None and got[0] > self.index:
+            self.index = got[0]
+            self.frame_changed.emit(got[0], got[1])

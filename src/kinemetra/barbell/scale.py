@@ -38,3 +38,12 @@ def from_plate(detections: list[Detection], diameter_mm: float = PLATE_MM) -> Sc
     if not sizes:
         raise ValueError("Nessun disco rilevato: impossibile stimare la scala.")
     return Scale(diameter_mm / float(np.median(sizes)), "plate")
+
+
+def from_sizes(sizes_px, diameter_mm: float = PLATE_MM) -> Scale:
+    """Dalla mediana dei diametri in pixel (ignora NaN e valori non positivi)."""
+    a = np.asarray(sizes_px, dtype=float)
+    a = a[np.isfinite(a) & (a > 0)]
+    if a.size == 0:
+        raise ValueError("Nessun diametro disponibile per stimare la scala.")
+    return Scale(diameter_mm / float(np.median(a)), "plate")

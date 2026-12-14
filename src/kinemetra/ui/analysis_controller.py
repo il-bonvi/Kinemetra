@@ -20,6 +20,7 @@ from kinemetra.ui.video_view import VideoView
 class AnalysisController(QObject):
     message = Signal(str)
     seek_requested = Signal(int)
+    result_changed = Signal()  # e' cambiata la presenza dei risultati (grafico da mostrare)
 
     def __init__(self, view: VideoView, graph: AngleGraph, panel: AnalysisPanel,
                  run_job: Callable, parent=None) -> None:
@@ -54,6 +55,7 @@ class AnalysisController(QObject):
         self.analysis = self.result = self._click = None
         self.view.set_skeleton(None)
         self.graph.setVisible(False)
+        self.result_changed.emit()
         self.panel.set_result({}, {})
         self.panel.set_enabled(video is not None)
         if video is not None and wf.has_analysis(video):
@@ -92,11 +94,13 @@ class AnalysisController(QObject):
         self._run_job(job, done)
 
     def cancel_pick(self) -> None:
-        if self.view.picking:
+        if self.view.picking and self.view.pick_mode == "athlete":
             self.view.set_picking(False)
             self.panel.set_picking(False)
 
     def _on_click(self, x: float, y: float) -> None:
+        if self.view.pick_mode != "athlete":
+            return
         try:
             wf.pick_athlete(self._boxes, (x, y))
         except ValueError as exc:
@@ -166,6 +170,7 @@ class AnalysisController(QObject):
             self.result = None
             self.panel.set_result({}, {})
             self.graph.setVisible(False)
+            self.result_changed.emit()
             self.panel.set_status(str(exc))
             return
         a, r = self.analysis, self.result
@@ -179,6 +184,7 @@ class AnalysisController(QObject):
             keep = None
         self.panel.set_result(self.graph.colors(list(r.values)), wf.summarize(r), keep)
         self.graph.setVisible(True)
+        self.result_changed.emit()
         self._redraw_graph()
         self.on_frame(self._index, self._frame)
 
@@ -199,14 +205,21 @@ class AnalysisController(QObject):
             self.view.set_angles([])
             return
         show = self.panel.skeleton.isChecked()
+        self.view.skeleton_side = self.panel.skeleton_side_value()
         self.view.set_skeleton(a.proc.points[self._index, :, :2] if show else None,
                                a.proc.unreliable[self._index])
         self.view.set_angles(self._angle_labels())
 
     def _angle_labels(self) -> list[AngleLabel]:
         """Valori e archi degli angoli spuntati nella tabella, al frame corrente."""
-        r, a, i = self.result, self.analysis, self._index
-        if r is None or a is None or not self.panel.show_angles.isChecked():
+        if not self.panel.show_angles.isChecked():
+            return []
+        return self.labels_at(self._index)
+
+    def labels_at(self, i: int) -> list[AngleLabel]:
+        """Valori e archi degli angoli spuntati nella tabella, al frame `i`."""
+        r, a = self.result, self.analysis
+        if r is None or a is None or i >= a.n_frames:
             return []
         colors, visible = self.graph.colors(list(r.values)), self.panel.visible_keys()
         out = []
@@ -218,6 +231,16 @@ class AnalysisController(QObject):
             out.append(AngleLabel(kind, tuple(map(tuple, xy.tolist())), f"{v:.0f}°", colors[key],
                                   bool(r.unreliable[key][i]), ext))
         return out
+
+    def export_overlay(self):
+        """Dati per il video annotato (scheletro e angoli), o None senza analisi."""
+        from kinemetra.export.annotated import OverlayData
+
+        a = self.analysis
+        if a is None or self.result is None:
+            return None
+        return OverlayData(points=a.proc.points[:, :, :2], unreliable=a.proc.unreliable,
+                           labels=self.labels_at)
 
     def export_csv(self) -> None:
         if self.result is None or self.video is None:

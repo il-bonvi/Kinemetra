@@ -5,7 +5,8 @@ from __future__ import annotations
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QPushButton, QWidget
 
-SPEEDS = [0.1, 0.25, 0.5, 1.0, 2.0]
+SPEEDS = [0.05, 0.1, 0.25, 0.5, 1.0, 2.0, 4.0, 8.0]
+VIEWS = [("Video", "video"), ("Solo scheletro", "black"), ("Affiancati", "side")]
 
 
 class TransportBar(QWidget):
@@ -14,6 +15,7 @@ class TransportBar(QWidget):
     to_end = Signal()
     play_toggled = Signal()
     speed_changed = Signal(float)
+    view_changed = Signal(str)
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
@@ -38,6 +40,13 @@ class TransportBar(QWidget):
         self._speed.setToolTip("Velocita' ([ e ])")
         self._speed.currentIndexChanged.connect(lambda i: self.speed_changed.emit(SPEEDS[i]))
         lay.addWidget(self._speed)
+        self._view = QComboBox()
+        for name, _ in VIEWS:
+            self._view.addItem(name)
+        self._view.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self._view.setToolTip("Vista: video, solo scheletro su nero, oppure affiancati (V)")
+        self._view.currentIndexChanged.connect(lambda i: self.view_changed.emit(VIEWS[i][1]))
+        lay.addWidget(self._view)
         lay.addStretch(1)
         self._time = QLabel("—")
         self._time.setStyleSheet("font-family: monospace;")
@@ -62,3 +71,6 @@ class TransportBar(QWidget):
 
     def set_speed_index(self, delta: int) -> None:
         self._speed.setCurrentIndex(max(0, min(len(SPEEDS) - 1, self._speed.currentIndex() + delta)))
+
+    def cycle_view(self) -> None:
+        self._view.setCurrentIndex((self._view.currentIndex() + 1) % len(VIEWS))

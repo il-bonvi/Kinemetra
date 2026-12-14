@@ -269,3 +269,18 @@ def lift_from_analysis(ctrl, label: str, start: int | None, end: int | None) -> 
     lift = Lift(label, a.meta.fps, r.values, r.unreliable, 0 if start is None else start,
                 n - 1 if end is None else end, [], a.proc.points[:, :, :2].copy(), a.proc.unreliable.copy())
     return lift, ctrl.video, ctrl.info.fps, ctrl.info.n_frames
+
+
+def open_from_main(win) -> None:
+    """Apre il confronto con il video della finestra principale come alzata A (intervallo I/O)."""
+    ctrl = win.analysis
+    if ctrl.result is None or ctrl.video is None:
+        win.statusBar().showMessage("Per confrontare serve prima l'analisi di questo video.")
+        return
+    cw = CompareWindow(win.analysis_panel.params(), win)
+    a_lift, path, fps, n = lift_from_analysis(ctrl, ctrl.video.name.removesuffix(".kinemetra.mp4"),
+                                              win.mark_in, win.mark_out)
+    cw.set_lift(cw.pa, a_lift, path, fps, n)
+    cw.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+    cw.show()
+    win._compare = cw
