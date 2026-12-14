@@ -6,7 +6,7 @@ from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import QWidget
 
-_IN, _OUT = QColor(60, 190, 110), QColor(240, 150, 50)
+_IN, _OUT, _KEY = QColor(60, 190, 110), QColor(240, 150, 50), QColor(220, 90, 220)
 
 
 class Timeline(QWidget):
@@ -21,11 +21,17 @@ class Timeline(QWidget):
         self._in: int | None = None
         self._out: int | None = None
         self._segments: list[tuple[int, int]] = []
+        self._keys: list[int] = []
 
     def set_length(self, n: int) -> None:
         self._n, self._pos = n, 0
         self._in = self._out = None
         self._segments = []
+        self._keys = []
+        self.update()
+
+    def set_keys(self, keys: list[int]) -> None:
+        self._keys = list(keys)
         self.update()
 
     def set_position(self, i: int) -> None:
@@ -71,6 +77,13 @@ class Timeline(QWidget):
             c.setAlpha(70)
             p.fillRect(QRectF(self._x(self._in), t.top(), self._x(self._out + 1) - self._x(self._in),
                               t.height()), c)
+        p.setPen(QPen(_KEY, 2))
+        p.setBrush(_KEY)
+        for k in self._keys:  # punti chiave del confronto
+            x = self._x(k + 0.5)
+            p.drawLine(QPointF(x, t.top()), QPointF(x, t.bottom()))
+            p.drawPolygon(QPolygonF([QPointF(x - 4, t.bottom() + 6), QPointF(x, t.bottom() + 1),
+                                     QPointF(x + 4, t.bottom() + 6)]))
         self._marker(p, self._in, _IN, left=True)
         self._marker(p, self._out, _OUT, left=False)
         p.setPen(QPen(pal.text().color(), 2))

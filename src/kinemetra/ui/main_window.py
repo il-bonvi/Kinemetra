@@ -187,6 +187,22 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage(f"Taglio aggiunto ({len(self.segments)} in elenco). "
                                      "Ctrl+E per esportare.")
 
+    def open_compare(self) -> None:
+        """Apre il confronto con questo video come alzata A (usa i marcatori I/O come intervallo)."""
+        from kinemetra.ui.compare_window import CompareWindow, lift_from_analysis
+
+        ctrl = self.analysis
+        if ctrl.result is None or ctrl.video is None:
+            self.statusBar().showMessage("Per confrontare serve prima l'analisi di questo video.")
+            return
+        win = CompareWindow(self.analysis_panel.params(), self)
+        a_lift, path, fps, n = lift_from_analysis(ctrl, ctrl.video.name.removesuffix(".kinemetra.mp4"),
+                                                  self.mark_in, self.mark_out)
+        win.set_lift(win.pa, a_lift, path, fps, n)
+        win.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        win.show()
+        self._compare = win
+
     def open_segment_clip(self) -> None:
         """Apre il clip esportato del taglio selezionato (per analizzarlo)."""
         i = self.panel.selected()

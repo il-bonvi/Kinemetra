@@ -42,5 +42,6 @@ def build_menus(win) -> None:
     act(a, "Annulla scelta atleta", ["Escape"], an.cancel_pick)
     act(a, "Analizza (tracking, posa, angoli)", ["Ctrl+R"], an.analyze)
     act(a, "Esporta angoli in CSV", ["Ctrl+Shift+E"], an.export_csv)
+    act(a, "Confronta con un'altra alzata…", ["Ctrl+K"], win.open_compare)
     act(a, "Mostra / nascondi scheletro", ["S"], win.analysis_panel.skeleton.toggle)
     act(a, "Mostra / nascondi angoli sul video", ["D"], win.analysis_panel.show_angles.toggle)
