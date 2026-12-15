@@ -42,10 +42,14 @@ def pick(detections: list[Detection], xy: tuple[float, float]) -> Detection:
 
 
 def follow(per_frame: list[list[Detection]], start_frame: int, start_xy: tuple[float, float],
-           label: str | None = None, min_score: float = MIN_SCORE, max_jump: float = 1.5):
-    """Segue l'oggetto cliccato: prende il piu' vicino al punto e poi, di frame in frame, il
-    piu' vicino alla posizione prevista (velocita' costante). Salto massimo = `max_jump` volte
-    il diametro. Va avanti e indietro dal frame di partenza.
+           label: str | None = None, min_score: float = MIN_SCORE, max_jump: float = 0.35,
+           size_tol: float = 0.3, max_miss: int = 30):
+    """Segue l'oggetto cliccato, avanti e indietro dal frame di partenza.
+
+    Di frame in frame accetta solo un rilevamento della stessa etichetta, di dimensione simile
+    a quella dell'oggetto (entro `size_tol`) e vicino alla posizione prevista: al massimo
+    `max_jump` diametri per frame, di piu' dopo i frame persi. Dopo `max_miss` frame persi di
+    fila si ferma: non riaggancia un altro oggetto lontano.
     Restituisce (centri (n,2), diametri (n,), etichetta)."""
     n = len(per_frame)
     xy = np.full((n, 2), np.nan)
@@ -63,23 +67,45 @@ def follow(per_frame: list[list[Detection]], start_frame: int, start_xy: tuple[f
 
     for step in (1, -1):
         last, vel, miss = np.array(first.center), np.zeros(2), 0
-        diam = first.size
+        ref = first.size
         i = start_frame + step
-        while 0 <= i < n:
+        while 0 <= i < n and miss <= max_miss:
             pred = last + vel
-            best = min((d for d in cands(i) if d.label == chosen), default=None,
-                       key=lambda d: np.hypot(d.center[0] - pred[0], d.center[1] - pred[1]))
-            if best is not None and np.hypot(best.center[0] - pred[0],
-                                             best.center[1] - pred[1]) <= max_jump * diam:
+            reach = min(max_jump * (1 + miss), 1.5) * ref
+            ok = [d for d in cands(i) if d.label == chosen and abs(d.size / ref - 1) <= size_tol
+                  and np.hypot(d.center[0] - pred[0], d.center[1] - pred[1]) <= reach]
+            best = min(ok, default=None, key=lambda d: np.hypot(d.center[0] - pred[0], d.center[1] - pred[1])
+                       + ref * abs(d.size / ref - 1))
+            if best is not None:
                 c = np.array(best.center)
                 vel = (c - last) if miss == 0 else (c - last) / (miss + 1)
-                last, diam, miss = c, best.size, 0
+                last, miss = c, 0
+                ref = 0.9 * ref + 0.1 * best.size     # il diametro cambia piano con la profondita'
                 xy[i], size[i] = c, best.size
             else:
                 miss += 1
-                last = pred
+                last, vel = pred, vel * 0.8
             i += step
     return xy, size, chosen
+
+
+def reject_outliers(xy: np.ndarray, size: np.ndarray, window: int = 9) -> np.ndarray:
+    """Toglie (NaN) i punti lontani dalla mediana mobile: scarto > max(3 MAD, 0,15 diametri)."""
+    out = xy.copy()
+    n, half = len(xy), window // 2
+    ref = float(np.nanmedian(size)) if np.isfinite(size).any() else 0.0
+    for i in range(n):
+        if np.isnan(xy[i, 0]):
+            continue
+        w = xy[max(0, i - half): i + half + 1]
+        w = w[~np.isnan(w[:, 0])]
+        if len(w) < 3:
+            continue
+        med = np.median(w, axis=0)
+        mad = np.median(np.abs(w - med), axis=0) * 1.4826
+        if np.any(np.abs(xy[i] - med) > np.maximum(3 * mad, 0.15 * ref)):
+            out[i] = np.nan
+    return out
 
 
 def build_trajectory(per_frame: list[list[Detection]], start_frame: int,
@@ -87,6 +113,7 @@ def build_trajectory(per_frame: list[list[Detection]], start_frame: int,
                      cutoff_hz: float = CUTOFF_HZ, max_gap_s: float = MAX_GAP_S) -> Trajectory:
     """Segue, riempie i buchi brevi e filtra (Butterworth a fase zero)."""
     xy, size, chosen = follow(per_frame, start_frame, start_xy, label)
+    xy = reject_outliers(xy, size)
     n = len(xy)
     pts = np.zeros((n, 1, 3))
     pts[:, 0, :2] = xy

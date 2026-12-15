@@ -6,7 +6,7 @@ from pathlib import Path
 
 from PySide6.QtWidgets import QFileDialog
 
-from kinemetra.export.annotated import export_annotated
+from kinemetra.export.annotated import MODES, OverlayData, export_annotated
 from kinemetra.ui.export_dialog import ExportDialog
 
 
@@ -21,14 +21,18 @@ def run_export(win) -> None:
         win.statusBar().showMessage("Niente da disegnare: prima analizza il video o segui il bilanciere.")
         return
     has_range = win.mark_in is not None and win.mark_out is not None and win.mark_out > win.mark_in
-    dlg = ExportDialog(bar_data is not None, has_range, win.analysis_panel.skeleton_side_value(), win)
+    dlg = ExportDialog(has_range, win)
     if not dlg.exec():
         return
     opt = dlg.options(win.mark_in, win.mark_out)
+    # il resto e' quello che si vede in app: vista, scheletro, angoli, traiettoria, aspetto
+    opt.mode = win.view.view_mode if win.view.view_mode in MODES else "overlay"
+    opt.style = win.appearance.style()
+    opt.skeleton = data is not None and win.analysis_panel.skeleton.isChecked()
+    opt.angles = data is not None and win.analysis_panel.show_angles.isChecked()
+    opt.bar = bar_data is not None and win.bar_panel.show_overlay.isChecked()
     if data is None:
-        from kinemetra.export.annotated import OverlayData
         data = OverlayData()
-        opt.skeleton = opt.angles = False
     if bar_data is not None:
         data.bar_path, data.bar_size, data.bar_valid, data.bar_marks = bar_data
     stem = win.working.name.removesuffix(".kinemetra.mp4")

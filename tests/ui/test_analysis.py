@@ -191,23 +191,22 @@ def test_frame_change_does_not_redraw_graph(win, clip):
 
 
 @needs_ffmpeg
-def test_skeleton_side_option_reaches_the_view(win, clip):
+def test_appearance_reaches_the_view_and_export_dialog(win, clip):
     _open(win, clip)
-    an = win.analysis
-    an.start_pick()
-    _wait(win)
-    an._on_click(80, 60)
-    an.analyze()
-    _wait(win)
-    pn = win.analysis_panel
-    assert win.view.skeleton_side is None and pn.skeleton_side_value() is None
-    pn.skeleton_side.setCurrentIndex(pn.skeleton_side.findData("right"))
-    assert win.view.skeleton_side == "right"
-    pn.skeleton_side.setCurrentIndex(pn.skeleton_side.findData("left"))
-    assert win.view.skeleton_side == "left"
+    ap = win.appearance
+    assert win.view.style.side is None and win.view.style.parts == ap.style().parts
+    ap.side.setCurrentIndex(ap.side.findData("right"))
+    assert win.view.style.side == "right"
+    ap.parts["feet"].setChecked(False)
+    ap.distal.setChecked(True)
+    ap.palette.setCurrentText("Neon")
+    ap.angle_scale.setValue(1.5)
+    st = win.view.style
+    assert "feet" not in st.parts and st.hide_distal_uncertain and st.palette == "Neon"
+    assert st.angle_scale == 1.5
     from kinemetra.ui.export_dialog import ExportDialog
-    dlg = ExportDialog(False, False, pn.skeleton_side_value())
-    assert dlg.options(None, None).skeleton_side == "left"
+    opt = ExportDialog(False).options(None, None)
+    assert opt.start == 0 and opt.end is None and opt.slow == 1.0
 
 
 @needs_ffmpeg

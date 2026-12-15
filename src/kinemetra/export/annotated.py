@@ -17,6 +17,7 @@ import numpy as np
 
 from kinemetra.ingest.ffmpeg import FFmpegError, find_executable
 from kinemetra.ingest.frames import FrameReader
+from kinemetra.ui.overlay_style import OverlayStyle
 
 REF_HEIGHT = 540.0  # altezza di riferimento della vista: pennelli e testo si scalano da qui
 MODES = ("overlay", "black", "side")  # sul video, solo scheletro su nero, originale + scheletro
@@ -29,7 +30,7 @@ class ExportOptions:
     end: int | None = None            # incluso; None = fino all'ultimo
     max_height: int | None = None     # None = dimensione originale
     skeleton: bool = True
-    skeleton_side: str | None = None  # None = entrambi, "left" o "right"
+    style: OverlayStyle = field(default_factory=OverlayStyle)  # aspetto di scheletro e angoli
     angles: bool = True
     bar: bool = True
     slow: float = 1.0                 # 0,25 = quattro volte piu' lento
@@ -84,11 +85,11 @@ def _paint(frame: np.ndarray, i: int, data: OverlayData, opt: ExportOptions,
             diam = float(data.bar_size[i]) if data.bar_size is not None and np.isfinite(data.bar_size[i]) else 0.0
             paint_bar(p, to_w, data.bar_path, cur, diam, data.bar_marks)
         if opt.skeleton and data.points is not None:
-            paint_skeleton(p, to_w, data.points[i], data.unreliable[i], opt.skeleton_side)
+            paint_skeleton(p, to_w, data.points[i], data.unreliable[i], opt.style)
         if opt.angles and data.labels is not None:
             labels = data.labels(i)
             if labels:
-                paint_angles(p, labels, to_w)
+                paint_angles(p, labels, to_w, opt.style.angle_scale, opt.style.angle_box)
     finally:
         p.end()
 

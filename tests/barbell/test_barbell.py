@@ -132,3 +132,38 @@ def test_hough_finds_a_drawn_disc():
     assert all(type(v) is float for d in dets for v in (*d.box, d.score))  # serializzabili in JSON
     from kinemetra.barbell.store import save_detections
     save_detections(__import__('tempfile').mkdtemp() + '/v.mp4', [dets], 'hough')
+
+
+def _noisy_lift(seed=1):
+    """Disco vero + molti cerchi falsi (taglie e posizioni a caso) in ogni frame, come con Hough."""
+    rng = np.random.default_rng(seed)
+    frames, y = lift_frames()
+    for f in frames:
+        for _ in range(6):
+            f.append(det(rng.uniform(0, 640), rng.uniform(0, 480), d=rng.uniform(20, 250)))
+    return frames, y
+
+
+def test_false_circles_do_not_hijack_the_track():
+    frames, y = _noisy_lift()
+    traj = build_trajectory(frames, 0, (500, 300), FPS)
+    assert np.nanmax(np.abs(traj.xy[:, 0] - 500)) < 3 and np.nanmax(np.abs(traj.xy[:, 1] - y)) < 4
+
+
+def test_same_size_decoy_far_away_is_ignored_and_single_outlier_removed():
+    frames, y = lift_frames()
+    for i in (30, 31, 32):
+        frames[i].append(det(520, y[i] + 30))                # sosia vicino ma a +30 px: oltre il salto
+    frames[70] = [det(500, float(y[70]) + 15)]                # un punto sbagliato, ma plausibile
+    traj = build_trajectory(frames, 0, (500, 300), FPS)
+    assert np.nanmax(np.abs(traj.xy[:, 1] - y)) < 4
+
+
+def test_track_is_lost_after_long_gap_instead_of_jumping_to_another_disc():
+    frames, y = lift_frames()
+    for i in range(40, 80):
+        frames[i] = []
+    for i in range(80, 120):
+        frames[i] = [det(150, 350)]                           # un altro disco uguale, lontano
+    traj = build_trajectory(frames, 0, (500, 300), FPS)
+    assert not traj.valid[80:].any()

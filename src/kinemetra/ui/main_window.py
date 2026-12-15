@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (QFileDialog, QHBoxLayout, QMainWindow, QMessageBo
 from kinemetra.ingest import ingest, trim
 from kinemetra.ui.analysis_controller import AnalysisController
 from kinemetra.ui.analysis_panel import AnalysisPanel
+from kinemetra.ui.appearance_panel import AppearancePanel
 from kinemetra.ui.bar_controller import BarController
 from kinemetra.ui.bar_graph import BarGraph
 from kinemetra.ui.bar_panel import BarPanel
@@ -51,6 +52,10 @@ class MainWindow(QMainWindow):
         tabs.addTab(self.panel, "Tagli")
         tabs.addTab(self.analysis_panel, "Analisi")
         tabs.addTab(self.bar_panel, "Bilanciere")
+        self.appearance = AppearancePanel()
+        tabs.addTab(self.appearance, "Aspetto")
+        self.appearance.changed.connect(lambda: self.view.set_style(self.appearance.style()))
+        self.appearance.export_requested.connect(self.export_annotated)
         tabs.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         tabs.setMinimumWidth(300)
         self.tabs = tabs

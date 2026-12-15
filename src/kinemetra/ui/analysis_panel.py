@@ -10,7 +10,6 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFormLayout
                                QWidget)
 
 from kinemetra.angles import list_presets
-from kinemetra.ui.overlay_paint import SIDES as SKELETON_SIDES
 from kinemetra.workflow import Extremes
 
 SIDES = [("Come il preset", None), ("Vicino alla camera", "auto"), ("Sinistro", "left"),
@@ -58,7 +57,6 @@ class AnalysisPanel(QWidget):
         self.cutoff.setSuffix(" Hz")
         self.skeleton = QCheckBox("Mostra scheletro sul video")
         self.skeleton.setChecked(True)
-        self.skeleton_side = self._combo(SKELETON_SIDES)
         form.addRow("Preset", self.preset)
         form.addRow("Lato", self.side)
         form.addRow("Atleta rivolto a", self.facing)
@@ -66,7 +64,7 @@ class AnalysisPanel(QWidget):
         form.addRow(self.filter_on, self.cutoff)
         self.show_angles = QCheckBox("Mostra angoli sul video  [D]")
         self.show_angles.setChecked(True)
-        form.addRow(self.skeleton, self.skeleton_side)
+        form.addRow(self.skeleton)
         form.addRow(self.show_angles)
         lay.addLayout(form)
         for w in (self.preset, self.side, self.facing):
@@ -75,9 +73,8 @@ class AnalysisPanel(QWidget):
             w.toggled.connect(lambda _=False: self.params_changed.emit())
         self.cutoff.editingFinished.connect(self.params_changed.emit)
         self.skeleton.toggled.connect(self.skeleton_toggled.emit)
-        self.skeleton_side.currentIndexChanged.connect(lambda _=0: self.skeleton_toggled.emit(True))
         self.show_angles.toggled.connect(lambda _on: self.visibility_changed.emit())
-        for w in (self.preset, self.side, self.facing, self.cutoff, self.skeleton_side):
+        for w in (self.preset, self.side, self.facing, self.cutoff):
             w.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
 
         self.table = QTableWidget(0, 4)
@@ -130,10 +127,6 @@ class AnalysisPanel(QWidget):
         frame = item.data(Qt.ItemDataRole.UserRole) if item and col >= 2 else None
         if frame is not None:
             self.goto_requested.emit(int(frame))
-
-    def skeleton_side_value(self) -> str | None:
-        """None = entrambi i lati, altrimenti \"left\" o \"right\"."""
-        return self.skeleton_side.currentData()
 
     def visible_keys(self) -> set[str]:
         return {self.table.item(r, 0).data(Qt.ItemDataRole.UserRole) for r in range(self.table.rowCount())

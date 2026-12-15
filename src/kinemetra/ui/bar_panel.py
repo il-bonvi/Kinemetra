@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import (QButtonGroup, QDoubleSpinBox, QFormLayout, QHBoxLayout, QLabel,
+from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QDoubleSpinBox, QFormLayout, QHBoxLayout, QLabel,
                                QPushButton, QRadioButton, QTableWidget, QTableWidgetItem,
                                QVBoxLayout, QWidget)
 
@@ -19,6 +19,8 @@ class BarPanel(QWidget):
     scale_pick_requested = Signal()
     scale_changed = Signal()
     csv_requested = Signal()
+    clear_requested = Signal()
+    overlay_toggled = Signal(bool)
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
@@ -31,6 +33,15 @@ class BarPanel(QWidget):
         row.addWidget(self._detect)
         row.addWidget(self._pick)
         lay.addLayout(row)
+        row2 = QHBoxLayout()
+        self.show_overlay = QCheckBox("Mostra traiettoria sul video")
+        self.show_overlay.setChecked(True)
+        self.show_overlay.toggled.connect(self.overlay_toggled.emit)
+        self._clear = self._btn("Cancella traiettoria", self.clear_requested.emit,
+                                "Toglie l'oggetto seguito e le metriche; i rilevamenti restano")
+        row2.addWidget(self.show_overlay)
+        row2.addWidget(self._clear)
+        lay.addLayout(row2)
         self._status = QLabel("Apri un video.")
         self._status.setWordWrap(True)
         lay.addWidget(self._status)
@@ -94,7 +105,7 @@ class BarPanel(QWidget):
 
     # --- stato -------------------------------------------------------------------------
     def set_enabled(self, on: bool) -> None:
-        for w in (self._detect, self._pick, self._mark, self._csv):
+        for w in (self._detect, self._pick, self._mark, self._csv, self._clear):
             w.setEnabled(on)
 
     def set_status(self, text: str) -> None:

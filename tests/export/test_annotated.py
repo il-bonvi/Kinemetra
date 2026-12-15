@@ -16,6 +16,7 @@ from PySide6.QtWidgets import QApplication  # noqa: E402
 from kinemetra.export.annotated import ExportOptions, OverlayData, export_annotated, output_size  # noqa: E402
 from kinemetra.pose.skeleton import INDEX, N_POINTS  # noqa: E402
 from kinemetra.ui.angle_overlay import AngleLabel  # noqa: E402
+from kinemetra.ui.overlay_style import OverlayStyle  # noqa: E402
 
 N, W, H = 50, 160, 120
 
@@ -87,7 +88,7 @@ def test_skeleton_side_only_right_or_left(clip, tmp_path):
     drawn = {}
     for side in (None, "right", "left"):   # i punti dei dati di prova sono tutti del lato destro
         fr = _frames(export_annotated(clip, tmp_path / f"{side}.mp4", 25.0, N, (W, H), _data(),
-                                      ExportOptions(skeleton_side=side, **base)))
+                                      ExportOptions(style=OverlayStyle(side=side), **base)))
         drawn[side] = int((fr[2] > 60).sum())
     assert drawn[None] > 100 and drawn["right"] > 100
     assert abs(drawn[None] - drawn["right"]) < 0.1 * drawn[None]
@@ -112,3 +113,31 @@ def test_export_slow_motion_lasts_longer(clip, tmp_path):
     cap = cv2.VideoCapture(str(out))
     n, fps = cap.get(cv2.CAP_PROP_FRAME_COUNT), cap.get(cv2.CAP_PROP_FPS)
     assert abs(n / fps - 1.6) < 0.1 and fps >= 24
+
+
+@needs_ffmpeg
+def test_parts_uncertain_and_palette_change_the_drawing(clip, tmp_path):
+    QApplication.instance() or QApplication([])
+    base = dict(mode="black", start=0, end=2, angles=False, bar=False)
+
+    def drawn(**kw):
+        fr = _frames(export_annotated(clip, tmp_path / "x.mp4", 25.0, N, (W, H), _data(),
+                                      ExportOptions(style=OverlayStyle(**kw), **base)))
+        return fr[1]
+
+    full = drawn()
+    no_legs = drawn(parts=frozenset({"head", "torso", "arms", "forearms", "feet"}))
+    assert (full > 60).sum() > (no_legs > 60).sum() * 1.5          # le gambe sono quasi tutto
+    thick = drawn(bone_width=6.0)
+    assert (thick > 60).sum() > (full > 60).sum()
+    assert not (drawn(show_points=False) == full).all()
+    white = drawn(palette="Bianco")
+    assert abs(int(white[..., 0].sum()) - int(white[..., 2].sum())) < 0.05 * white.sum()   # niente colore
+    assert abs(int(full[..., 0].sum()) - int(full[..., 2].sum())) > 0.05 * full.sum()      # lati colorati
+
+
+def test_style_rules_in_paint():
+    st = OverlayStyle(side="left", parts=frozenset({"legs", "feet"}), hide_distal_uncertain=True)
+    assert st.hides_side("r_knee") and not st.hides_side("l_knee") and not st.hides_side("neck")
+    assert st.hides_uncertain("feet") and not st.hides_uncertain("legs")
+    assert OverlayStyle(uncertain="hidden").hides_uncertain("legs")

@@ -9,27 +9,21 @@ from PySide6.QtCore import QPointF, Qt
 from PySide6.QtGui import QColor, QPainter, QPen
 
 from kinemetra.pose.skeleton import BONES, INDEX
+from kinemetra.ui.overlay_style import BONE_PART, PALETTES, POINT_PART, OverlayStyle
 
-_LEFT, _RIGHT, _CENTER = QColor(80, 170, 255), QColor(255, 170, 60), QColor(235, 235, 235)
 BAR_COLOR = QColor(255, 80, 200)
 ToWidget = Callable[[float, float], QPointF]
 
 
-def _bone_color(a: str) -> QColor:
-    return _LEFT if a.startswith("l_") else _RIGHT if a.startswith("r_") else _CENTER
-
-
-SIDES = [("Entrambi i lati", None), ("Solo destro", "right"), ("Solo sinistro", "left")]
-
-
-def _hidden(name: str, side: str | None) -> bool:
-    """Con `side` scelto si nascondono i punti dell'altro lato; quelli centrali restano."""
-    return (side == "right" and name.startswith("l_")) or (side == "left" and name.startswith("r_"))
+def _color(name: str, palette: str) -> QColor:
+    left, right, center = PALETTES.get(palette, PALETTES["Standard"])
+    return QColor(*(left if name.startswith("l_") else right if name.startswith("r_") else center))
 
 
 def paint_skeleton(p: QPainter, to_widget: ToWidget, xy: np.ndarray, bad: np.ndarray,
-                   side: str | None = None) -> None:
-    """Scheletro; `side` = "left" o "right" mostra solo quel lato (piu' i punti centrali)."""
+                   style: OverlayStyle | None = None) -> None:
+    """Scheletro con lo stile scelto: lato, parti, punti incerti, colori, spessori."""
+    st = style or OverlayStyle()
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
 
     def pt(name: str):
@@ -37,23 +31,34 @@ def paint_skeleton(p: QPainter, to_widget: ToWidget, xy: np.ndarray, bad: np.nda
         return None if not np.isfinite(xy[i]).all() else (i, to_widget(*xy[i]))
 
     for a, b in BONES:
-        if _hidden(a, side) or _hidden(b, side):
+        part = BONE_PART[(a, b)]
+        if part not in st.parts or st.hides_side(a) or st.hides_side(b):
             continue
         pa, pb = pt(a), pt(b)
         if pa and pb:
-            c = QColor(_bone_color(a))
-            dim = bad[pa[0]] or bad[pb[0]]
+            dim = bool(bad[pa[0]] or bad[pb[0]]) and st.uncertain != "normal"
+            if dim and st.hides_uncertain(part):
+                continue
+            c = _color(a, st.palette)
             c.setAlpha(80 if dim else 230)
-            p.setPen(QPen(c, 2, Qt.PenStyle.DashLine if dim else Qt.PenStyle.SolidLine))
+            p.setPen(QPen(c, st.bone_width, Qt.PenStyle.DashLine if dim else Qt.PenStyle.SolidLine))
             p.drawLine(pa[1], pb[1])
+    if not st.show_points:
+        return
     for name, i in INDEX.items():
-        q = None if _hidden(name, side) else pt(name)
+        part = POINT_PART[name]
+        if part not in st.parts or st.hides_side(name):
+            continue
+        q = pt(name)
         if q:
-            c = QColor(_bone_color(name))
-            c.setAlpha(80 if bad[i] else 255)
+            dim = bool(bad[i]) and st.uncertain != "normal"
+            if dim and st.hides_uncertain(part):
+                continue
+            c = _color(name, st.palette)
+            c.setAlpha(80 if dim else 255)
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(c)
-            p.drawEllipse(q[1], 3.5, 3.5)
+            p.drawEllipse(q[1], st.point_size, st.point_size)
 
 
 def paint_bar(p: QPainter, to_widget: ToWidget, path, current, diameter, marks) -> None:

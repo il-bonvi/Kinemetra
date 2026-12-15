@@ -9,6 +9,7 @@ from PySide6.QtWidgets import QWidget
 
 from kinemetra.ui.angle_overlay import AngleLabel, paint_angles
 from kinemetra.ui.overlay_paint import paint_bar, paint_skeleton
+from kinemetra.ui.overlay_style import OverlayStyle
 
 
 
@@ -28,7 +29,7 @@ class VideoView(QWidget):
         self._skeleton: tuple[np.ndarray, np.ndarray] | None = None  # xy (P,2), non affidabili (P,)
         self._boxes = np.empty((0, 4))
         self._angles: list[AngleLabel] = []
-        self.skeleton_side: str | None = None  # None = entrambi, altrimenti "left" / "right"
+        self.style = OverlayStyle()
         self.view_mode = "video"  # video | black (solo scheletro) | side (originale e scheletro)
         self.picking = False
         self.pick_mode = "athlete"  # chi ha chiesto il clic: athlete, bar o scale
@@ -48,6 +49,10 @@ class VideoView(QWidget):
             if not on and self._frame is not None:
                 self._rebuild()
                 self.update()
+
+    def set_style(self, style: OverlayStyle) -> None:
+        self.style = style
+        self.update()
 
     def set_view_mode(self, mode: str) -> None:
         self.view_mode = mode
@@ -155,9 +160,10 @@ class VideoView(QWidget):
         if self._bar is not None:
             paint_bar(p, lambda x, y: self._to_widget(x, y, r), *self._bar)
         if self._skeleton is not None:
-            paint_skeleton(p, lambda x, y: self._to_widget(x, y, r), *self._skeleton, self.skeleton_side)
+            paint_skeleton(p, lambda x, y: self._to_widget(x, y, r), *self._skeleton, self.style)
         if self._angles:
-            paint_angles(p, self._angles, lambda x, y: self._to_widget(x, y, r))
+            paint_angles(p, self._angles, lambda x, y: self._to_widget(x, y, r),
+                         self.style.angle_scale, self.style.angle_box)
 
     def mousePressEvent(self, e) -> None:
         if not (self.picking and self._img is not None and e.button() == Qt.MouseButton.LeftButton):

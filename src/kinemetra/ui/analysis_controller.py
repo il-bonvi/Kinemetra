@@ -205,7 +205,6 @@ class AnalysisController(QObject):
             self.view.set_angles([])
             return
         show = self.panel.skeleton.isChecked()
-        self.view.skeleton_side = self.panel.skeleton_side_value()
         self.view.set_skeleton(a.proc.points[self._index, :, :2] if show else None,
                                a.proc.unreliable[self._index])
         self.view.set_angles(self._angle_labels())

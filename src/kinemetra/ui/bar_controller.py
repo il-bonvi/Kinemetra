@@ -46,6 +46,8 @@ class BarController(QObject):
         p.scale_pick_requested.connect(self.start_scale_pick)
         p.scale_changed.connect(self.recompute)
         p.csv_requested.connect(self.export_csv)
+        p.clear_requested.connect(self.clear_trajectory)
+        p.overlay_toggled.connect(lambda _on: self._draw())
         view.image_clicked.connect(self._on_click)
         graph.seek_requested.connect(self.seek_requested.emit)
 
@@ -159,6 +161,17 @@ class BarController(QObject):
                               f"{int(self.traj.valid.sum())}/{len(self.traj.valid)} frame misurati.")
         self.recompute()
 
+    def clear_trajectory(self) -> None:
+        """Toglie l'oggetto seguito, la scala segnata e le metriche (i rilevamenti restano in cache)."""
+        self.cancel()
+        self.traj = self.metrics = None
+        self.ref_points = []
+        self.panel.set_metrics(None)
+        self.panel.set_scale_text("")
+        self.panel.set_status("Traiettoria cancellata. Scegli di nuovo l'oggetto (B).")
+        self.state_changed.emit()
+        self._draw()
+
     # --- scala e metriche --------------------------------------------------------------
     def _scale(self) -> Scale | None:
         if self.traj is None:
@@ -208,6 +221,9 @@ class BarController(QObject):
         return float(t.size[self._index])
 
     def _draw(self) -> None:
+        if not self.panel.show_overlay.isChecked() and not (self.view.picking and self.view.pick_mode == "scale"):
+            self.view.set_bar(None)
+            return
         if self.view.picking and self.view.pick_mode == "scale":
             self.view.set_bar(self._path(), self._current(), self._diameter(), self._ref)
         elif self.traj is None and not self.ref_points:

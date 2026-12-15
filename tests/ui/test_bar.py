@@ -121,3 +121,24 @@ def test_export_annotated_video_from_window(win, clip, tmp_path, monkeypatch):
     cap = cv2.VideoCapture(str(out))
     assert cap.isOpened() and int(cap.get(cv2.CAP_PROP_FRAME_COUNT)) == 50
     assert "Video salvato" in win.statusBar().currentMessage()
+
+
+@needs_ffmpeg
+def test_clear_and_hide_trajectory(win, clip):
+    win.open_path(str(clip))
+    _wait(win)
+    bar = win.bar
+    bar.detect()
+    _wait(win)
+    win.player.seek(0)
+    bar.start_pick()
+    bar._on_click(104, 44)
+    assert bar.traj is not None and win.view._bar is not None
+    win.bar_panel.show_overlay.setChecked(False)              # nascondi: i dati restano
+    assert win.view._bar is None and bar.traj is not None and bar.metrics is not None
+    win.bar_panel.show_overlay.setChecked(True)
+    assert win.view._bar is not None
+    bar.clear_trajectory()                                     # cancella: via anche i dati
+    assert bar.traj is None and bar.metrics is None and win.view._bar is None
+    assert bar.detections is not None                          # i rilevamenti restano
+    assert win.bar_panel.table.item(0, 1).text() == "" and win.bar_graph.isHidden()
