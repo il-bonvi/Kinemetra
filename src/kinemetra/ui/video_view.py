@@ -147,7 +147,7 @@ class VideoView(QWidget):
         left, r = self._rects()
         mode = self._mode()
         if mode == "black" or mode == "side":
-            p.fillRect(r, QColor(0, 0, 0))
+            p.fillRect(r, QColor(self.style.bg_color))
         if mode != "black":
             # l'immagine e' gia' della dimensione mostrata: niente interpolazione se coincide
             p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform,
@@ -162,8 +162,7 @@ class VideoView(QWidget):
         if self._skeleton is not None:
             paint_skeleton(p, lambda x, y: self._to_widget(x, y, r), *self._skeleton, self.style)
         if self._angles:
-            paint_angles(p, self._angles, lambda x, y: self._to_widget(x, y, r),
-                         self.style.angle_scale, self.style.angle_box)
+            paint_angles(p, self._angles, lambda x, y: self._to_widget(x, y, r), self.style)
 
     def mousePressEvent(self, e) -> None:
         if not (self.picking and self._img is not None and e.button() == Qt.MouseButton.LeftButton):

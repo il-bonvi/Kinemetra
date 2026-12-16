@@ -17,7 +17,7 @@ import numpy as np
 
 from kinemetra.ingest.ffmpeg import FFmpegError, find_executable
 from kinemetra.ingest.frames import FrameReader
-from kinemetra.ui.overlay_style import OverlayStyle
+from kinemetra.ui.overlay_style import OverlayStyle, _rgb
 
 REF_HEIGHT = 540.0  # altezza di riferimento della vista: pennelli e testo si scalano da qui
 MODES = ("overlay", "black", "side")  # sul video, solo scheletro su nero, originale + scheletro
@@ -46,6 +46,7 @@ class OverlayData:
     bar_size: np.ndarray | None = None        # (n,) diametro in pixel
     bar_valid: np.ndarray | None = None       # (n,)
     bar_marks: list = field(default_factory=list)
+    style_for: Callable[[int], OverlayStyle] | None = None  # frame -> aspetto (lato lontano a intervalli)
 
 
 def output_size(w: int, h: int, max_height: int | None) -> tuple[int, int]:
@@ -85,11 +86,12 @@ def _paint(frame: np.ndarray, i: int, data: OverlayData, opt: ExportOptions,
             diam = float(data.bar_size[i]) if data.bar_size is not None and np.isfinite(data.bar_size[i]) else 0.0
             paint_bar(p, to_w, data.bar_path, cur, diam, data.bar_marks)
         if opt.skeleton and data.points is not None:
-            paint_skeleton(p, to_w, data.points[i], data.unreliable[i], opt.style)
+            paint_skeleton(p, to_w, data.points[i], data.unreliable[i],
+                           data.style_for(i) if data.style_for else opt.style)
         if opt.angles and data.labels is not None:
             labels = data.labels(i)
             if labels:
-                paint_angles(p, labels, to_w, opt.style.angle_scale, opt.style.angle_box)
+                paint_angles(p, labels, to_w, opt.style)
     finally:
         p.end()
 
@@ -126,14 +128,17 @@ def export_annotated(video: str | Path, out: str | Path, fps: float, n_frames: i
             if src is None:
                 raise FFmpegError(f"Frame {i} non leggibile.")
             base = cv2.resize(src, (w, h), interpolation=cv2.INTER_AREA) if (w, h) != (vw, vh) else src
+            bg = np.array(_rgb(opt.style.bg_color)[::-1], np.uint8)   # BGR
             if opt.mode == "overlay":
                 canvas = np.ascontiguousarray(base)
                 _paint(canvas, i, data, opt, vw, vh)
             elif opt.mode == "black":
-                canvas = np.zeros((h, w, 3), np.uint8)
+                canvas = np.empty((h, w, 3), np.uint8)
+                canvas[:] = bg
                 _paint(canvas, i, data, opt, vw, vh)
             else:
-                canvas = np.zeros((h, out_w, 3), np.uint8)
+                canvas = np.empty((h, out_w, 3), np.uint8)
+                canvas[:] = bg
                 canvas[:, :w] = base
                 _paint(canvas, i, data, opt, vw, vh, x0=w)   # a sinistra resta l'originale
             proc.stdin.write(canvas.tobytes())

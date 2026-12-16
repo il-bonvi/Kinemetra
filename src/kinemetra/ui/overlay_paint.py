@@ -9,20 +9,21 @@ from PySide6.QtCore import QPointF, Qt
 from PySide6.QtGui import QColor, QPainter, QPen
 
 from kinemetra.pose.skeleton import BONES, INDEX
-from kinemetra.ui.overlay_style import BONE_PART, PALETTES, POINT_PART, OverlayStyle
+from kinemetra.ui.overlay_style import BONE_PART, POINT_PART, OverlayStyle
 
 BAR_COLOR = QColor(255, 80, 200)
 ToWidget = Callable[[float, float], QPointF]
 
 
-def _color(name: str, palette: str) -> QColor:
-    left, right, center = PALETTES.get(palette, PALETTES["Standard"])
-    return QColor(*(left if name.startswith("l_") else right if name.startswith("r_") else center))
+def _line(p: QPainter, a, b, color: QColor, width: float, dashed: bool = False) -> None:
+    p.setPen(QPen(color, width, Qt.PenStyle.DashLine if dashed else Qt.PenStyle.SolidLine,
+                  Qt.PenCapStyle.RoundCap))
+    p.drawLine(a, b)
 
 
 def paint_skeleton(p: QPainter, to_widget: ToWidget, xy: np.ndarray, bad: np.ndarray,
                    style: OverlayStyle | None = None) -> None:
-    """Scheletro con lo stile scelto: lato, parti, punti incerti, colori, spessori."""
+    """Scheletro con lo stile scelto: lato, parti, punti incerti, colori, spessori, alone, ombra."""
     st = style or OverlayStyle()
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
 
@@ -39,26 +40,57 @@ def paint_skeleton(p: QPainter, to_widget: ToWidget, xy: np.ndarray, bad: np.nda
             dim = bool(bad[pa[0]] or bad[pb[0]]) and st.uncertain != "normal"
             if dim and st.hides_uncertain(part):
                 continue
-            c = _color(a, st.palette)
-            c.setAlpha(80 if dim else 230)
-            p.setPen(QPen(c, st.bone_width, Qt.PenStyle.DashLine if dim else Qt.PenStyle.SolidLine))
-            p.drawLine(pa[1], pb[1])
+            far = st.is_far(a) and st.is_far(b)
+            if far and st.far_look != "auto":
+                dim = False                                  # il lato lontano segue la scelta dell'utente
+            faded = far and st.far_look == "faded"
+            w = st.width_of(a, b)
+            if not dim and not faded:
+                if st.shadow:
+                    _line(p, pa[1], pb[1], QColor(0, 0, 0, 120), w + 3)
+                if st.glow > 0:
+                    for mult, al in ((4.5, 0.10), (2.8, 0.18)):
+                        g = QColor(*st.bone_rgb(a, b))
+                        g.setAlpha(int(255 * min(1.0, st.glow * al * 2)))
+                        _line(p, pa[1], pb[1], g, w * mult)
+            c = QColor(*st.bone_rgb(a, b))
+            c.setAlpha(80 if dim else int(255 * st.line_opacity * (st.far_opacity if faded else 1.0)))
+            _line(p, pa[1], pb[1], c, w, dim)
     if not st.show_points:
         return
+    r = st.point_size
     for name, i in INDEX.items():
         part = POINT_PART[name]
-        if part not in st.parts or st.hides_side(name):
+        if part not in st.parts or st.hides_side(name) or (name == "hip_center" and not st.show_hip_center):
             continue
         q = pt(name)
         if q:
             dim = bool(bad[i]) and st.uncertain != "normal"
+            far = st.is_far(name)
+            if far and st.far_look != "auto":
+                dim = False
+            faded = far and st.far_look == "faded"
             if dim and st.hides_uncertain(part):
                 continue
-            c = _color(name, st.palette)
-            c.setAlpha(80 if dim else 255)
-            p.setPen(Qt.PenStyle.NoPen)
+            c = QColor(*st.point_rgb(name))
+            if st.glow > 0 and not dim and not faded:
+                g = QColor(c)
+                g.setAlpha(int(255 * min(1.0, st.glow * 0.3)))
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(g)
+                p.drawEllipse(q[1], r * 2.4, r * 2.4)
+            c.setAlpha(80 if dim else int(255 * (st.far_opacity if faded else 1.0)))
+            if st.point_style == "ring":
+                p.setBrush(Qt.BrushStyle.NoBrush)
+                p.setPen(QPen(c, max(1.2, r * 0.45)))
+                p.drawEllipse(q[1], r, r)
+                continue
+            border = {"dark": QColor(0, 0, 0, 170), "white": QColor(255, 255, 255, 255)}.get(st.point_style)
+            if border is not None and (dim or faded):
+                border.setAlpha(60)
+            p.setPen(QPen(border, max(1.0, r * 0.35)) if border is not None else Qt.PenStyle.NoPen)
             p.setBrush(c)
-            p.drawEllipse(q[1], st.point_size, st.point_size)
+            p.drawEllipse(q[1], r, r)
 
 
 def paint_bar(p: QPainter, to_widget: ToWidget, path, current, diameter, marks) -> None:

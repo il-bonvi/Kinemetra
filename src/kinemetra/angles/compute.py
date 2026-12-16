@@ -50,7 +50,7 @@ def compute_angles(proc: Processed, preset: Preset, *, side: str | None = None,
             idx = [resolve_point(p, s) for p in a.points]
             xy = [proc.points[:, i, :2].astype(float) for i in idx]
             if a.type == "joint":
-                v = joint_angle(*xy, clinical=a.clinical, internal=internal)
+                v = joint_angle(*xy, clinical=a.clinical, internal=internal, signed=True)
             elif a.type == "lines":
                 v = lines_angle(*xy, clinical=a.clinical, internal=internal)
             elif a.ref == "vertical":

@@ -7,6 +7,7 @@ import sys
 from PySide6.QtGui import QColor, QPalette
 from PySide6.QtWidgets import QApplication
 
+from kinemetra.ui import errors
 from kinemetra.ui.main_window import MainWindow
 
 
@@ -29,6 +30,7 @@ def run(video: str | None = None) -> int:
     app = QApplication.instance() or QApplication(sys.argv[:1])
     _dark(app)
     win = MainWindow()
+    errors.install(win)
     win.show()
     if video:
         win.open_path(video)

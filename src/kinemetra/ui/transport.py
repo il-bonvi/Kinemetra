@@ -72,5 +72,12 @@ class TransportBar(QWidget):
     def set_speed_index(self, delta: int) -> None:
         self._speed.setCurrentIndex(max(0, min(len(SPEEDS) - 1, self._speed.currentIndex() + delta)))
 
+    def set_view(self, mode: str) -> None:
+        """Imposta la vista (video | black | side) come se la scegliessi qui."""
+        self._view.setCurrentIndex(max(0, [m for _, m in VIEWS].index(mode)))
+
+    def view(self) -> str:
+        return VIEWS[self._view.currentIndex()][1]
+
     def cycle_view(self) -> None:
         self._view.setCurrentIndex((self._view.currentIndex() + 1) % len(VIEWS))

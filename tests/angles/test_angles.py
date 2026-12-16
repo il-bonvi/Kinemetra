@@ -161,3 +161,24 @@ def test_default_is_internal_angle():
     assert res.values["knee"] == pytest.approx([180, 180, 180])  # gamba distesa
     assert res.values["ankle"] == pytest.approx([90, 90, 90])  # tibia perpendicolare al piede
     assert res.values["trunk"] == pytest.approx([0, 0, 0])  # i segmenti non cambiano
+
+
+def test_joint_signed_goes_past_180_without_flipping():
+    from kinemetra.angles.geometry import joint_angle, joint_signed
+
+    n = 61
+    t = np.linspace(0, 1, n)
+    knee_x = 12 * np.sin(np.pi * t) * 1.0               # ginocchio in avanti...
+    knee_x = np.where(t < 0.5, 25 * (0.5 - t) * 2, -6 * (t - 0.5) * 2)  # ...poi oltre la linea anca-caviglia
+    hip = np.tile([0.0, 0.0], (n, 1))
+    ankle = np.tile([0.0, 100.0], (n, 1))
+    knee = np.column_stack([knee_x, np.full(n, 50.0)])
+    v = joint_signed(hip, knee, ankle)
+    assert v[0] < 180 and v.max() > 180 and v[-1] > 180            # nessun ritorno sotto 180 dopo l'estensione
+    assert np.all(np.diff(v) >= -1e-6)                              # cresce senza salti
+    assert v[-1] == pytest.approx(180 + 2 * np.degrees(np.arctan(6 / 50)), abs=0.5)
+    # lo stesso movimento, specchiato (atleta rivolto a sinistra): stessi valori
+    mirror = joint_signed(hip, knee * [-1, 1], ankle)
+    assert np.allclose(mirror, v, atol=1e-6)
+    # senza `signed` resta l'angolo non orientato (ribaltato)
+    assert joint_angle(hip, knee, ankle, internal=True)[-1] < 180

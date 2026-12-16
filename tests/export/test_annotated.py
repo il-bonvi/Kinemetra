@@ -141,3 +141,32 @@ def test_style_rules_in_paint():
     assert st.hides_side("r_knee") and not st.hides_side("l_knee") and not st.hides_side("neck")
     assert st.hides_uncertain("feet") and not st.hides_uncertain("legs")
     assert OverlayStyle(uncertain="hidden").hides_uncertain("legs")
+
+
+@needs_ffmpeg
+def test_far_side_only_in_ranges_per_frame(clip, tmp_path):
+    QApplication.instance() or QApplication([])
+    d = _data()
+    pts = d.points.copy()
+    for n in ("hip", "knee", "ankle", "shoulder"):          # lato sinistro = lontano (vicino = destro)
+        pts[:, INDEX[f"l_{n}"]] = pts[:, INDEX[f"r_{n}"]] + (30, 0)
+    d = OverlayData(points=pts, unreliable=d.unreliable)
+    st = OverlayStyle(far_mode="ranges", far_ranges=((3, 5),))
+    d.style_for = lambda i: st.at_frame(i, "right")
+    fr = _frames(export_annotated(clip, tmp_path / "f.mp4", 25.0, N, (W, H), d,
+                                  ExportOptions(mode="black", start=0, end=7, angles=False, bar=False,
+                                                style=st)))
+    amount = [int((f > 60).sum()) for f in fr]
+    assert amount[4] > 1.5 * amount[1] and amount[4] > 1.5 * amount[7]    # lato lontano solo nei frame 3-5
+
+
+@needs_ffmpeg
+def test_custom_and_point_colors_are_used(clip, tmp_path):
+    QApplication.instance() or QApplication([])
+    st = OverlayStyle(palette="Personalizzata", custom=("#00ff00", "#00ff00", "#00ff00"),
+                      point_mode="single", point_color="#ff0000")
+    fr = _frames(export_annotated(clip, tmp_path / "c.mp4", 25.0, N, (W, H), _data(),
+                                  ExportOptions(mode="black", start=0, end=2, angles=False, bar=False,
+                                                style=st)))[1]
+    b, g, r = (fr[..., k].astype(int) for k in range(3))
+    assert (g > 150).sum() > 20 and (r > 150).sum() > 5        # linee verdi, punti rossi

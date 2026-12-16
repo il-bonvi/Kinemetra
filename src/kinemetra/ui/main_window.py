@@ -5,10 +5,12 @@ from __future__ import annotations
 from pathlib import Path
 
 from PySide6.QtCore import QSettings, Qt
-from PySide6.QtWidgets import (QFileDialog, QHBoxLayout, QMainWindow, QMessageBox, QProgressBar,
+from PySide6.QtWidgets import (QFileDialog, QHBoxLayout, QMainWindow, QProgressBar,
                                QTabWidget, QVBoxLayout, QWidget)
 
 from kinemetra.ingest import ingest, trim
+from kinemetra.ui import appearance_link as link
+from kinemetra.ui import wheel_guard
 from kinemetra.ui.analysis_controller import AnalysisController
 from kinemetra.ui.analysis_panel import AnalysisPanel
 from kinemetra.ui.appearance_panel import AppearancePanel
@@ -16,24 +18,26 @@ from kinemetra.ui.bar_controller import BarController
 from kinemetra.ui.bar_graph import BarGraph
 from kinemetra.ui.bar_panel import BarPanel
 from kinemetra.ui.graph import AngleGraph
+from kinemetra.ui.jobs import JobMixin
 from kinemetra.ui.menus import build_menus
 from kinemetra.ui.player import PlayerController
+from kinemetra.ui.scroll import scrollable
 from kinemetra.ui.segment_panel import SegmentPanel
 from kinemetra.ui.segments import SegmentList
 from kinemetra.ui.timecode import format_time
 from kinemetra.ui.timeline import Timeline
 from kinemetra.ui.transport import TransportBar
 from kinemetra.ui.video_view import VideoView
-from kinemetra.ui.workers import Worker
 
 VIDEO_FILTER = "Video (*.mp4 *.mov *.m4v *.avi *.mkv *.mts *.mxf);;Tutti i file (*)"
 
 
-class MainWindow(QMainWindow):
+class MainWindow(JobMixin, QMainWindow):
     def __init__(self) -> None:
         super().__init__()
         self.setWindowTitle("Kinemetra")
         self.resize(1180, 720)
+        wheel_guard.install()
         self.player = PlayerController(self)
         self.segments = SegmentList()
         self.working: Path | None = None
@@ -49,12 +53,10 @@ class MainWindow(QMainWindow):
         self.bar_graph, self.bar_panel = BarGraph(), BarPanel()
         self.bar_graph.hide()
         tabs = QTabWidget()
-        tabs.addTab(self.panel, "Tagli")
-        tabs.addTab(self.analysis_panel, "Analisi")
-        tabs.addTab(self.bar_panel, "Bilanciere")
         self.appearance = AppearancePanel()
-        tabs.addTab(self.appearance, "Aspetto")
-        self.appearance.changed.connect(lambda: self.view.set_style(self.appearance.style()))
+        for widget, title in ((self.panel, "Tagli"), (self.analysis_panel, "Analisi"),
+                              (self.bar_panel, "Bilanciere"), (self.appearance, "Aspetto")):
+            tabs.addTab(scrollable(widget), title)       # schede alte: scorrono, non allungano la finestra
         self.appearance.export_requested.connect(self.export_annotated)
         tabs.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         tabs.setMinimumWidth(300)
@@ -79,6 +81,8 @@ class MainWindow(QMainWindow):
         self.analysis = AnalysisController(self.view, self.graph, self.analysis_panel, self._run, self)
         self.analysis.message.connect(self.statusBar().showMessage)
         self.analysis.seek_requested.connect(lambda i: (self.player.pause(), self.player.seek(i)))
+        self.analysis.style_source = self.appearance.style
+        link.connect_appearance(self)
         self.bar = BarController(self.view, self.bar_graph, self.bar_panel, self._run, self)
         self.bar.message.connect(self.statusBar().showMessage)
         self.bar.seek_requested.connect(lambda i: (self.player.pause(), self.player.seek(i)))
@@ -120,6 +124,15 @@ class MainWindow(QMainWindow):
             cfg.setValue("last_dir", str(Path(path).parent))
             self.open_path(path)
 
+    def current_panel(self) -> QWidget:
+        """Il pannello della scheda aperta (dentro l'area scorrevole)."""
+        return self.tabs.currentWidget().widget()
+
+    def show_panel(self, panel: QWidget) -> None:
+        for i in range(self.tabs.count()):
+            if self.tabs.widget(i).widget() is panel:
+                self.tabs.setCurrentIndex(i)
+
     def open_path(self, path: str) -> None:
         if self._worker:
             return
@@ -143,6 +156,7 @@ class MainWindow(QMainWindow):
         self.panel.set_enabled(True)
         self._refresh()
         self.setWindowTitle(f"Kinemetra — {self.working.name}")
+        link.load_look(self)          # per ultimo: un problema dell'aspetto non deve fermare l'apertura
         state = "riutilizzato" if res.reused else "convertito"
         self.statusBar().showMessage(f"{self.working.name}: {o.width}x{o.height}, {o.fps:g} fps, "
                                      f"{o.n_frames} frame ({state}).")
@@ -158,7 +172,7 @@ class MainWindow(QMainWindow):
 
     def _update_graphs(self) -> None:
         """Un solo grafico alla volta, quello della scheda attiva."""
-        on_bar = self.tabs.currentWidget() is self.bar_panel
+        on_bar = self.current_panel() is self.bar_panel
         self.bar_graph.setVisible(on_bar and self.bar.has_graph())
         self.graph.setVisible(not on_bar and self.analysis.result is not None)
 
@@ -273,36 +287,6 @@ class MainWindow(QMainWindow):
             seg.output = path
         self._refresh()
         self.statusBar().showMessage(f"{len(results)} clip salvati in {self.working.parent}.")
-
-    # --- lavori in background ----------------------------------------------------------
-    def _run(self, fn, on_done) -> None:
-        w = Worker(fn, self)
-        self._worker = w
-        w.progress.connect(self._on_progress)
-        w.done.connect(lambda r: (self._finish(), on_done(r)))
-        w.failed.connect(lambda msg: (self._finish(), self._error(msg)))
-        self.busy.setRange(0, 0)
-        self.busy.show()
-        w.start()
-
-    def _on_progress(self, text: str, fraction: float) -> None:
-        self.statusBar().showMessage(text)
-        if fraction >= 0:
-            self.busy.setRange(0, 100)
-            self.busy.setValue(int(100 * min(1.0, fraction)))
-        else:
-            self.busy.setRange(0, 0)
-
-    def _finish(self) -> None:
-        self.busy.hide()
-        w, self._worker = self._worker, None
-        if w:
-            w.wait()
-            w.deleteLater()
-
-    def _error(self, msg: str) -> None:
-        self.statusBar().showMessage("Operazione non riuscita.")
-        QMessageBox.warning(self, "Kinemetra", msg)
 
     def closeEvent(self, event) -> None:
         if self._worker and self._worker.isRunning():

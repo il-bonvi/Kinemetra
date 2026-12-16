@@ -34,9 +34,36 @@ def joint_interior(a: np.ndarray, b: np.ndarray, c: np.ndarray) -> np.ndarray:
     return np.degrees(np.arctan2(np.abs(cross), dot))
 
 
+def joint_signed(a: np.ndarray, b: np.ndarray, c: np.ndarray) -> np.ndarray:
+    """Angolo interno continuo nel tempo, non limitato a 180: oltre l'estensione (es. 185) non si ribalta.
+
+    Si parte dall'angolo con segno in B (da BA a BC), si "srotola" nel tempo (niente salto di 360 gradi
+    quando passa per 180) e si sceglie il verso in cui il giunto e' piegato per piu' tempo: li' l'angolo
+    e' minore di 180, e l'iperestensione viene oltre 180. Serve la serie intera (n, 2) di frame."""
+    u, v = a - b, c - b
+    phi = np.degrees(np.arctan2(u[:, 0] * v[:, 1] - u[:, 1] * v[:, 0], (u * v).sum(axis=1)))
+    out = np.full(len(phi), np.nan)
+    ok = np.isfinite(phi)
+    if not ok.any():
+        return out
+    idx = np.flatnonzero(ok)
+    runs = np.split(idx, np.flatnonzero(np.diff(idx) > 1) + 1)             # tratti senza buchi
+    unwrapped = [np.degrees(np.unwrap(np.radians(phi[r]))) for r in runs]
+    base = np.concatenate([phi[r] for r in runs])
+    clear = base[np.abs(base) < 160]                                        # chiaramente piegato
+    sign = np.sign(np.median(clear)) if len(clear) else np.sign(np.mean(base))
+    sign = 1.0 if sign == 0 else sign
+    for r, un in zip(runs, unwrapped):
+        theta = sign * un
+        med = np.median(theta)
+        out[r] = theta + 360.0 * np.round((180.0 - med) / 360.0)            # mediana tra 0 e 360
+    return out
+
+
 def joint_angle(a: np.ndarray, b: np.ndarray, c: np.ndarray, clinical: str = "flexion",
-                internal: bool = False) -> np.ndarray:
-    return _clinical(joint_interior(a, b, c), clinical, internal)
+                internal: bool = False, signed: bool = False) -> np.ndarray:
+    theta = joint_signed(a, b, c) if signed else joint_interior(a, b, c)
+    return _clinical(theta, clinical, internal)
 
 
 def _clinical(theta: np.ndarray, clinical: str, internal: bool) -> np.ndarray:

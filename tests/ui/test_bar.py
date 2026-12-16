@@ -64,7 +64,7 @@ def test_detect_pick_scale_metrics_and_csv(win, clip):
     # scala dal diametro (40 px = 450 mm): 30 px = 0,3375 m
     assert bar.metrics.range_m == pytest.approx(0.3375, abs=0.02)
     assert win.bar_panel.table.item(0, 1).text().endswith("cm")
-    win.tabs.setCurrentWidget(win.bar_panel)
+    win.show_panel(win.bar_panel)
     assert not win.bar_graph.isHidden() and win.graph.isHidden()
     win.player.seek(25)
     assert win.view._bar is not None and win.view._bar[1] is not None

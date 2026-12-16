@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -11,15 +12,18 @@ from PySide6.QtCore import QObject, Signal
 from kinemetra import workflow as wf
 from kinemetra.angles import load_preset
 from kinemetra.ingest.probe import VideoInfo
+from kinemetra.pose.skeleton import NAMES
 from kinemetra.ui.analysis_panel import AnalysisPanel
 from kinemetra.ui.angle_overlay import AngleLabel
 from kinemetra.ui.graph import AngleGraph
+from kinemetra.ui.overlay_style import OverlayStyle
 from kinemetra.ui.video_view import VideoView
 
 
 class AnalysisController(QObject):
     message = Signal(str)
     seek_requested = Signal(int)
+    angle_keys = Signal(dict)  # id angolo -> colore automatico (per la scheda Aspetto)
     result_changed = Signal()  # e' cambiata la presenza dei risultati (grafico da mostrare)
 
     def __init__(self, view: VideoView, graph: AngleGraph, panel: AnalysisPanel,
@@ -27,6 +31,7 @@ class AnalysisController(QObject):
         super().__init__(parent)
         self.view, self.graph, self.panel, self._run_job = view, graph, panel, run_job
         self.video: Path | None = None
+        self.style_source = OverlayStyle   # chi fornisce l'aspetto scelto (la scheda Aspetto)
         self.info: VideoInfo | None = None
         self.analysis: wf.Analysis | None = None
         self.result = None
@@ -170,6 +175,7 @@ class AnalysisController(QObject):
             self.result = None
             self.panel.set_result({}, {})
             self.graph.setVisible(False)
+            self.angle_keys.emit({})
             self.result_changed.emit()
             self.panel.set_status(str(exc))
             return
@@ -184,6 +190,7 @@ class AnalysisController(QObject):
             keep = None
         self.panel.set_result(self.graph.colors(list(r.values)), wf.summarize(r), keep)
         self.graph.setVisible(True)
+        self.angle_keys.emit(self.graph.colors(list(r.values)))
         self.result_changed.emit()
         self._redraw_graph()
         self.on_frame(self._index, self._frame)
@@ -198,8 +205,41 @@ class AnalysisController(QObject):
         self._redraw_graph()
         self._draw_overlay()
 
+    def redraw_overlay(self) -> None:
+        """Ridisegna scheletro e angoli (cambiato l'aspetto o i frame in cui si vede il lato lontano)."""
+        self._draw_overlay()
+
+    def style_at(self, i: int) -> OverlayStyle:
+        """Aspetto scelto, risolto per il frame `i` (lato lontano solo negli intervalli);
+        con i punti "come gli angoli" porta con se' il colore dell'angolo di ogni articolazione."""
+        near = self.analysis.proc.side if self.analysis is not None else None
+        st = self.style_source().at_frame(i, near)
+        if st.point_mode == "angle" and self.result is not None:
+            st = replace(st, vertex_colors=self._vertex_colors(st))
+        return st
+
+    def angle_colors(self, st: OverlayStyle) -> dict[str, str]:
+        """Colore di ogni angolo: quello scelto nella scheda Aspetto, altrimenti quello automatico."""
+        base = self.graph.colors(list(self.result.values))
+        base.update({k: c for k, c in st.angle_colors if k in base})
+        return base
+
+    def _vertex_colors(self, st: OverlayStyle) -> tuple:
+        """Punto (vertice) -> colore dell'angolo spuntato che vi e' centrato."""
+        colors, visible, out, mirror = self.angle_colors(st), self.panel.visible_keys(), {}, {}
+        for key, (kind, idx, _ext) in self.result.anchors.items():
+            if key in visible and kind in ("joint", "lines"):
+                name = NAMES[idx[1] if kind == "joint" else idx[0]]
+                out.setdefault(name, colors[key])
+                if name[:2] in ("l_", "r_"):               # l'altro lato prende lo stesso colore
+                    mirror.setdefault(("r_" if name[0] == "l" else "l_") + name[2:], colors[key])
+        for name, c in mirror.items():
+            out.setdefault(name, c)
+        return tuple(out.items())
+
     def _draw_overlay(self) -> None:
         a = self.analysis
+        self.view.set_style(self.style_at(self._index))
         if a is None or self._index >= a.n_frames:
             self.view.set_skeleton(None)
             self.view.set_angles([])
@@ -216,19 +256,29 @@ class AnalysisController(QObject):
         return self.labels_at(self._index)
 
     def labels_at(self, i: int) -> list[AngleLabel]:
-        """Valori e archi degli angoli spuntati nella tabella, al frame `i`."""
+        """Angoli spuntati nella tabella al frame `i`, senza quelli che usano punti nascosti
+        (per parte o per lato) se lo stile lo chiede."""
         r, a = self.result, self.analysis
         if r is None or a is None or i >= a.n_frames:
             return []
-        colors, visible = self.graph.colors(list(r.values)), self.panel.visible_keys()
+        st = self.style_at(i)
+        colors, visible = self.angle_colors(st), self.panel.visible_keys()
         out = []
         for key, (kind, idx, ext) in r.anchors.items():
             v = r.values[key][i]
             xy = a.proc.points[i, list(idx), :2]
             if key not in visible or not np.isfinite(v) or not np.isfinite(xy).all():
                 continue
-            out.append(AngleLabel(kind, tuple(map(tuple, xy.tolist())), f"{v:.0f}°", colors[key],
-                                  bool(r.unreliable[key][i]), ext))
+            names = [NAMES[j] for j in idx]
+            if any(st.hides_side(n) for n in names):
+                continue
+            if st.angles_follow_parts and st.angle_hidden(kind, names):
+                continue
+            unsure = bool(r.unreliable[key][i]) and st.uncertain != "normal"
+            if st.far_look != "auto" and any(st.is_far(NAMES[j]) for j in idx):
+                unsure = False                           # lato lontano: vale la scelta, non l'incertezza
+            out.append(AngleLabel(kind, tuple(map(tuple, xy.tolist())), f"{v:.0f}°", colors[key], unsure, ext,
+                                  float(v) if r.internal else None))
         return out
 
     def export_overlay(self):
@@ -239,7 +289,7 @@ class AnalysisController(QObject):
         if a is None or self.result is None:
             return None
         return OverlayData(points=a.proc.points[:, :, :2], unreliable=a.proc.unreliable,
-                           labels=self.labels_at)
+                           labels=self.labels_at, style_for=self.style_at)
 
     def export_csv(self) -> None:
         if self.result is None or self.video is None:

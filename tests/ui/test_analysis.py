@@ -199,10 +199,10 @@ def test_appearance_reaches_the_view_and_export_dialog(win, clip):
     assert win.view.style.side == "right"
     ap.parts["feet"].setChecked(False)
     ap.distal.setChecked(True)
-    ap.palette.setCurrentText("Neon")
-    ap.angle_scale.setValue(1.5)
+    ap.palette.setCurrentText("Freddo")
+    ap.angles.scale.setValue(1.5)
     st = win.view.style
-    assert "feet" not in st.parts and st.hide_distal_uncertain and st.palette == "Neon"
+    assert "feet" not in st.parts and st.hide_distal_uncertain and st.palette == "Freddo"
     assert st.angle_scale == 1.5
     from kinemetra.ui.export_dialog import ExportDialog
     opt = ExportDialog(False).options(None, None)
@@ -240,3 +240,61 @@ def test_view_modes_and_click_mapping(win, clip):
     # la riproduzione parte con tutte le velocita'
     from kinemetra.ui.transport import SPEEDS
     assert max(SPEEDS) >= 8
+
+
+@needs_ffmpeg
+def test_angles_follow_hidden_parts_and_far_side_ranges_and_persistence(win, clip):
+    import json
+
+    from kinemetra.ui.appearance_link import look_path
+
+    _open(win, clip)
+    an = win.analysis
+    an.start_pick()
+    _wait(win)
+    an._on_click(80, 60)
+    an.analyze()
+    _wait(win)
+    ap = win.appearance
+    names = {k for k in an.result.values}
+    assert "ankle" in names and any(lab.text for lab in an.labels_at(10))
+    n_all = len(an.labels_at(10))
+    ap.parts["feet"].setChecked(False)                       # niente piedi -> niente angolo alla caviglia
+    n_nofeet = len(an.labels_at(10))
+    assert n_nofeet < n_all
+    ap.follow.setChecked(False)
+    assert len(an.labels_at(10)) == n_all
+    ap.follow.setChecked(True)
+    # lato lontano solo negli intervalli: gli angoli (se calcolati per entrambi i lati) seguono
+    ap.far.setCurrentIndex(ap.far.findData("ranges"))
+    win.mark_in, win.mark_out = 10, 20
+    ap.add_range_requested.emit()
+    assert ap.ranges == [(10, 20)] and not ap.range_box.isHidden()
+    assert an.style_at(15).side is None and an.style_at(5).side == an.analysis.proc.side
+    # il look si salva accanto al video e si ripristina
+    saved = json.loads(look_path(win.working).read_text())
+    assert saved["far_ranges"] == [[10, 20]] and "feet" not in saved["parts"]
+    ap.set_style(type(ap.style())())                         # azzera i controlli (risalva i default)
+    assert ap.ranges == []
+    look_path(win.working).write_text(json.dumps(saved))     # ripristina il file di quel video
+    _open(win, clip)
+    assert ap.ranges == [(10, 20)] and not ap.parts["feet"].isChecked()
+
+
+@needs_ffmpeg
+def test_angle_color_override_and_points_take_angle_color(win, clip):
+    _open(win, clip)
+    an = win.analysis
+    an.start_pick()
+    _wait(win)
+    an._on_click(80, 60)
+    an.analyze()
+    _wait(win)
+    ap = win.appearance
+    assert "knee" in ap.lists._angles                      # elenco colori angoli riempito dall'analisi
+    auto = {lab.text: lab.color for lab in an.labels_at(10)}
+    ap.lists._set(ap.lists.angle_over, "knee", "#123456")  # scelta dall'utente
+    assert any(lab.color == "#123456" for lab in an.labels_at(10))
+    st = an.style_at(10)
+    assert st.point_mode == "angle" and ("#123456" in [c for _, c in st.vertex_colors])
+    assert auto                                             # c'erano angoli da colorare
