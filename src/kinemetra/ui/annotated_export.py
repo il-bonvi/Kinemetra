@@ -21,7 +21,7 @@ def run_export(win) -> None:
         win.statusBar().showMessage("Niente da disegnare: prima analizza il video o segui il bilanciere.")
         return
     has_range = win.mark_in is not None and win.mark_out is not None and win.mark_out > win.mark_in
-    dlg = ExportDialog(has_range, win)
+    dlg = ExportDialog(has_range, win.player.speed, win)
     if not dlg.exec():
         return
     opt = dlg.options(win.mark_in, win.mark_out)

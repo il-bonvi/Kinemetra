@@ -16,7 +16,7 @@ Radice: `STATO.md`, `README.md`, `pyproject.toml` (entry point `kinemetra`), `.g
 - `export/annotated.py`: video annotato (Qt + ffmpeg)
 
 ### `ui/` 
-- Finestra e riproduzione: `app.py` avvio, tema · `main_window.py` finestra, flusso · `menus.py` menu, scorciatoie · `player.py` · `prefetch.py` frame in thread · `video_view.py` · `timeline.py` · `transport.py` · `segments.py` modello tagli · `segment_panel.py` elenco tagli · `timecode.py` · `scroll.py` · `workers.py`, `jobs.py` thread · `errors.py` log errori · `wheel_guard.py` rotella
+- Finestra e riproduzione: `app.py` avvio, tema · `main_window.py` finestra, flusso · `menus.py` menu, scorciatoie · `player.py` · `prefetch.py` frame in thread · `video_view.py` · `timeline.py` · `transport.py` · `speeds.py`, `speed_combo.py` velocità scelte/scritte, uguali in app ed export · `segments.py` modello tagli · `segment_panel.py` elenco tagli · `timecode.py` · `scroll.py` · `workers.py`, `jobs.py` thread · `errors.py` log errori · `wheel_guard.py` rotella
 - Analisi: `analysis_panel.py` scheda · `analysis_controller.py` flusso · `graph.py` grafico angoli · `angle_overlay.py` archi sul video · `angles_box.py` gruppo Angoli
 - Bilanciere: `bar_panel.py` scheda · `bar_controller.py` flusso · `bar_graph.py` grafico h, v
 - Confronto: `compare_window.py` finestra · `lift_pane.py` pannello alzata · `compare_plot.py` · `compare_table.py`

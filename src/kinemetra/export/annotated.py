@@ -85,13 +85,14 @@ def _paint(frame: np.ndarray, i: int, data: OverlayData, opt: ExportOptions,
             cur = tuple(data.bar_path[i]) if data.bar_valid is not None and data.bar_valid[i] else None
             diam = float(data.bar_size[i]) if data.bar_size is not None and np.isfinite(data.bar_size[i]) else 0.0
             paint_bar(p, to_w, data.bar_path, cur, diam, data.bar_marks)
+        labels = data.labels(i) if opt.angles and data.labels is not None else None
+        if labels:
+            paint_angles(p, labels, to_w, opt.style, "under")
         if opt.skeleton and data.points is not None:
             paint_skeleton(p, to_w, data.points[i], data.unreliable[i],
                            data.style_for(i) if data.style_for else opt.style)
-        if opt.angles and data.labels is not None:
-            labels = data.labels(i)
-            if labels:
-                paint_angles(p, labels, to_w, opt.style)
+        if labels:
+            paint_angles(p, labels, to_w, opt.style)
     finally:
         p.end()
 

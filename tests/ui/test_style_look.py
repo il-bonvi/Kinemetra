@@ -177,3 +177,47 @@ def test_arc_options_roundtrip_and_hyperextension_arc_continues():
     # a 185 l'arco passa dall'altra parte (stesso verso di flessione), a 175 resta dalla parte corta
     side = lambda im: sum(1 for x in range(120) for y in range(120) if im.pixel(x, y) & 0xFFFFFF and x > 52)  # noqa: E731
     assert (side(a175) > 0) != (side(a185) > 0) or side(a175) != side(a185)
+
+
+def test_hidden_angles_roundtrip_and_not_part_of_looks():
+    import json
+    from dataclasses import replace
+
+    st = replace(OverlayStyle(), hidden_angles=("knee", "hip"))
+    assert OverlayStyle.from_dict(json.loads(json.dumps(st.to_dict()))).hidden_angles == ("knee", "hip")
+    assert "hidden_angles" not in st.look_dict()
+    assert st.with_look("Social").hidden_angles == ("knee", "hip")
+
+
+def _angle_img(style, phase):
+    from PySide6.QtGui import QColor
+
+    from kinemetra.ui.angle_overlay import AngleLabel, paint_angles
+
+    img = QImage(100, 100, QImage.Format.Format_RGB32)
+    img.fill(QColor(0, 0, 0))
+    lab = AngleLabel("joint", ((50, 10), (50, 50), (90, 50)), "90", "#ff0000", value=90.0)
+    p = QPainter(img)
+    paint_angles(p, [lab], lambda x, y: QPointF(x, y), style, phase)
+    p.end()
+    return img
+
+
+def _red(img, x, y):
+    return img.pixelColor(x, y).red() > 150
+
+
+def test_arc_under_is_drawn_only_in_the_under_phase():
+    from dataclasses import replace
+
+    st = replace(OverlayStyle(), arc_under=True)
+    assert _red(_angle_img(st, "under"), 61, 39) and not _red(_angle_img(st, "over"), 61, 39)
+    plain = OverlayStyle()
+    assert not _red(_angle_img(plain, "under"), 61, 39) and _red(_angle_img(plain, "over"), 61, 39)
+
+
+def test_arc_bones_colors_the_segments_inside_the_protractor():
+    from dataclasses import replace
+
+    assert not _red(_angle_img(OverlayStyle(), "over"), 50, 42)
+    assert _red(_angle_img(replace(OverlayStyle(), arc_bones=True), "over"), 50, 42)

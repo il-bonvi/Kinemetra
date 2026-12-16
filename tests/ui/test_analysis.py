@@ -298,3 +298,22 @@ def test_angle_color_override_and_points_take_angle_color(win, clip):
     st = an.style_at(10)
     assert st.point_mode == "angle" and ("#123456" in [c for _, c in st.vertex_colors])
     assert auto                                             # c'erano angoli da colorare
+
+
+def test_hiding_one_angle_value_keeps_skeleton_and_others(win, clip):
+    _open(win, clip)
+    an = win.analysis
+    an.start_pick()
+    _wait(win)
+    an._on_click(80, 60)
+    an.analyze()
+    _wait(win)
+    ap = win.appearance
+    before = len(an.labels_at(10))
+    ap.lists._shows["knee"].setChecked(False)               # solo il valore del ginocchio
+    st = an.style_at(10)
+    assert "knee" in st.hidden_angles and st.parts == ap.style().parts
+    after = an.labels_at(10)
+    assert len(after) == before - 1
+    ap.lists._show_all()
+    assert len(an.labels_at(10)) == before

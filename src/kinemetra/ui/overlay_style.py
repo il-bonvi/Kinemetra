@@ -35,6 +35,7 @@ PALETTES = {
     "Bianco": ((255, 255, 255), (255, 255, 255), (255, 255, 255)),
     "Caldo": ((255, 215, 70), (255, 95, 60), (255, 240, 220)),
     "Freddo": ((90, 200, 255), (150, 120, 255), (225, 240, 255)),
+    "Verde": ((60, 225, 60), (60, 225, 60), (60, 225, 60)),
 }
 CUSTOM = "Personalizzata"
 SIDES = [("Entrambi i lati", None), ("Solo destro", "right"), ("Solo sinistro", "left")]
@@ -51,16 +52,16 @@ UNCERTAIN = [("Tratteggiati", "dashed"), ("Nascosti", "hidden"), ("Come gli altr
 
 # Stili rapidi e stili salvati: tutti i campi di aspetto (non lato, parti, intervalli, incerti).
 NOT_LOOK = ("side", "far_mode", "far_ranges", "parts", "uncertain", "hide_distal_uncertain",
-            "vertex_colors", "near_side", "angles_follow_parts")
+            "vertex_colors", "near_side", "angles_follow_parts", "hidden_angles")
 _BASE_LOOK = dict(palette="Standard", point_mode="angle", bone_colors=(), angle_colors=(), bone_width=2.0,
                   width_left=0.0, width_right=0.0, point_size=3.5, point_style="fill", line_opacity=0.9,
                   glow=0.0, shadow=False, bg_color="#000000", show_points=True,
                   angle_scale=1.0, angle_box=True, box_opacity=0.6, arc_show=True, arc_width=2.0,
-                  arc_radius=1.0, arc_fill=0.0, far_look="auto", far_opacity=0.45, show_hip_center=False)
+                  arc_radius=1.0, arc_fill=0.0, arc_under=False, arc_bones=False, far_look="auto", far_opacity=0.45, show_hip_center=False)
 QUICK_STYLES = {
     "Standard": dict(_BASE_LOOK),
-    "Social": dict(_BASE_LOOK, palette="Caldo", point_mode="lines", glow=0.5, shadow=True, bone_width=4.5,
-                   point_size=5.5, point_style="white", line_opacity=1.0, angle_scale=1.3),
+    "Social": dict(_BASE_LOOK, palette="Verde", point_mode="angle", bone_width=4.5, point_size=5.5,
+                   point_style="white", line_opacity=1.0, angle_scale=1.3, arc_width=3.0, arc_under=True),
     "Minimale": dict(_BASE_LOOK, palette="Bianco", bone_width=1.5, show_points=False, line_opacity=0.8,
                      angle_box=False),
     "Mocap": dict(_BASE_LOOK, palette="Freddo", point_mode="lines", bone_width=2.5, point_style="ring",
@@ -89,6 +90,7 @@ class OverlayStyle:
     custom: tuple = DEFAULT_CUSTOM          # colori delle linee (sx, dx, centro) se personalizzata
     bone_colors: tuple = ()                 # (("a|b", "#rrggbb"), ...) colore di singole linee
     angle_colors: tuple = ()                # (("id angolo", "#rrggbb"), ...) colore di singoli angoli
+    hidden_angles: tuple = ()               # id degli angoli di cui non si mostra il valore sul video
     vertex_colors: tuple = ()               # (("punto", "#rrggbb"), ...) calcolato dall'app, non salvato
     point_mode: str = "angle"               # colore dei punti: come gli angoli | linee | per parte | unico
     part_colors: tuple = DEFAULT_PART_COLORS
@@ -110,6 +112,8 @@ class OverlayStyle:
     arc_width: float = 2.0
     arc_radius: float = 1.0                 # moltiplicatore del raggio dell'arco
     arc_fill: float = 0.0                   # riempimento dello spicchio (0 = nessuno)
+    arc_under: bool = False                 # archi sotto lo scheletro (lo scheletro li copre)
+    arc_bones: bool = False                 # i segmenti dentro al goniometro prendono il colore dell'angolo
     angles_follow_parts: bool = True        # niente angolo se uno dei suoi punti e' nascosto
 
     def hides_side(self, name: str) -> bool:
@@ -219,6 +223,8 @@ class OverlayStyle:
             elif k in ("glow", "line_opacity", "box_opacity", "arc_width", "arc_radius", "arc_fill", "width_left", "width_right", "bone_width",
                        "point_size", "angle_scale", "far_opacity"):
                 v = float(v)
+            elif k == "hidden_angles":
+                v = tuple(str(x) for x in v)
             elif k in ("bone_colors", "angle_colors"):
                 v = tuple((str(a), str(b)) for a, b in v)
             elif k in ("custom", "part_colors"):

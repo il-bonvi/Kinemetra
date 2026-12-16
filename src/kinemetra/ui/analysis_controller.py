@@ -273,7 +273,7 @@ class AnalysisController(QObject):
         for key, (kind, idx, ext) in r.anchors.items():
             v = r.values[key][i]
             xy = a.proc.points[i, list(idx), :2]
-            if key not in visible or not np.isfinite(v) or not np.isfinite(xy).all():
+            if key not in visible or key in st.hidden_angles or not np.isfinite(v) or not np.isfinite(xy).all():
                 continue
             names = [NAMES[j] for j in idx]
             if any(st.hides_side(n) for n in names):

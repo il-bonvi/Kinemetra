@@ -6,14 +6,13 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, 
                                QVBoxLayout)
 
 from kinemetra.export.annotated import ExportOptions
+from kinemetra.ui.speed_combo import SpeedCombo
 
 HEIGHTS = [("Originale", None), ("1080p", 1080), ("720p", 720)]
-SLOWS = [("Normale (1x)", 1.0), ("Rallentato 0,5x", 0.5), ("Rallentato 0,25x", 0.25),
-         ("Rallentato 0,1x", 0.1)]
 
 
 class ExportDialog(QDialog):
-    def __init__(self, has_range: bool, parent=None) -> None:
+    def __init__(self, has_range: bool, speed: float = 1.0, parent=None) -> None:
         super().__init__(parent)
         self.setWindowTitle("Esporta video annotato")
         lay = QVBoxLayout(self)
@@ -28,9 +27,7 @@ class ExportDialog(QDialog):
         for name, _ in HEIGHTS:
             self.height.addItem(name)
         form.addRow("Altezza", self.height)
-        self.slow = QComboBox()
-        for name, _ in SLOWS:
-            self.slow.addItem(name)
+        self.slow = SpeedCombo(speed)       # stesse velocita' della riproduzione (parte da quella in uso)
         form.addRow("Velocità", self.slow)
         lay.addLayout(form)
         box = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
@@ -42,4 +39,4 @@ class ExportDialog(QDialog):
         rng = self.range_.isChecked() and self.range_.isEnabled()
         return ExportOptions(start=mark_in if rng else 0, end=mark_out if rng else None,
                              max_height=HEIGHTS[self.height.currentIndex()][1],
-                             slow=SLOWS[self.slow.currentIndex()][1])
+                             slow=self.slow.value())

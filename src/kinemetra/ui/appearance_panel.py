@@ -239,6 +239,7 @@ class AppearancePanel(QWidget):
             point_color=self.point_color.color(), bone_width=self.width.value(),
             width_left=self.width_l.value(), width_right=self.width_r.value(),
             bone_colors=tuple(self.lists.bone_over.items()), angle_colors=tuple(self.lists.angle_over.items()),
+            hidden_angles=tuple(sorted(self.lists.angle_hidden)),
             point_size=self.size.value(), point_style=self.point_style.currentData(),
             line_opacity=self.opacity.value(), glow=self.glow.value(), shadow=self.shadow.isChecked(),
             bg_color=self.bg.color(), show_points=self.points.isChecked(), **self.angles.values())
@@ -274,7 +275,7 @@ class AppearancePanel(QWidget):
         self.point_color.set_color(st.point_color)
         self.bg.set_color(st.bg_color)
         self.angles.load(st)
-        self.lists.set_overrides(dict(st.bone_colors), dict(st.angle_colors))
+        self.lists.set_overrides(dict(st.bone_colors), dict(st.angle_colors), st.hidden_angles)
         self.ranges = list(st.far_ranges)
         self._fill_ranges()
         self.blockSignals(False)

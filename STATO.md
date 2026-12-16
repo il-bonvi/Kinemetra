@@ -8,7 +8,8 @@ Aggiornato: 16/12/2026 · Tappa: M1 completa + UI, confronto, bilanciere, export
 - Aspetto: stili rapidi e propri (`~/.kinemetra/looks`), lato lontano, colori, spessori, alone; salvato per video (`.look.json`); vale in app ed export (Ctrl+Maiusc+V). Errori in `~/.kinemetra/errori.log`.
 
 ## Da fare (in ordine)
-- [x] Atleta fuori dal video: ripresa col secondo clic (da provare su video reale).
+- [x] Fatti, da provare in app/video reali: ripresa tracking col secondo clic · valore di singoli angoli nascosto (Aspetto → «Singoli angoli») · goniometro sotto lo scheletro e scheletro colorato dentro l'arco (Aspetto → Angoli; Social ora verde come la bozza) · velocità scritte (0,35) e salvate, stessa lista in app ed export.
+- [ ] Clic su punto o linea nel video per cambiarne le impostazioni sul posto. Poi: angoli propri (3 punti a scelta) = editor preset.
 - [ ] Velocità: GPU/CPU fatto (`device.py`, da provare su RTX 3060); restano posa solo dal frame del clic dopo una ripresa e un solo passaggio sul video (decodifica unica).
 - [ ] Scheletro tratteggiato con vista perfetta (clean "J"): capire il motivo (servono `.json`/`.npz`).
 - [ ] Annotazione frame con scatole (COCO) per addestrare il rilevatore attrezzi; poi il rilevatore (licenza libera).

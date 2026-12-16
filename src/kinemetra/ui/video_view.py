@@ -159,6 +159,8 @@ class VideoView(QWidget):
             p.drawRect(QRectF(self._to_widget(b[0], b[1], left), self._to_widget(b[2], b[3], left)))
         if self._bar is not None:
             paint_bar(p, lambda x, y: self._to_widget(x, y, r), *self._bar)
+        if self._angles:
+            paint_angles(p, self._angles, lambda x, y: self._to_widget(x, y, r), self.style, "under")
         if self._skeleton is not None:
             paint_skeleton(p, lambda x, y: self._to_widget(x, y, r), *self._skeleton, self.style)
         if self._angles:

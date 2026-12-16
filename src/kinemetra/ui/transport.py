@@ -5,7 +5,9 @@ from __future__ import annotations
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QPushButton, QWidget
 
-SPEEDS = [0.05, 0.1, 0.25, 0.5, 1.0, 2.0, 4.0, 8.0]
+from kinemetra.ui.speed_combo import SpeedCombo
+from kinemetra.ui.speeds import DEFAULT as SPEEDS  # noqa: F401  (le velocita' predefinite)
+
 VIEWS = [("Video", "video"), ("Solo scheletro", "black"), ("Affiancati", "side")]
 
 
@@ -33,12 +35,8 @@ class TransportBar(QWidget):
         ]
         for b in buttons:
             lay.addWidget(b)
-        self._speed = QComboBox()
-        self._speed.addItems([f"{s:g}x" for s in SPEEDS])
-        self._speed.setCurrentIndex(SPEEDS.index(1.0))
-        self._speed.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self._speed.setToolTip("Velocita' ([ e ])")
-        self._speed.currentIndexChanged.connect(lambda i: self.speed_changed.emit(SPEEDS[i]))
+        self._speed = SpeedCombo(1.0)
+        self._speed.value_changed.connect(self.speed_changed.emit)
         lay.addWidget(self._speed)
         self._view = QComboBox()
         for name, _ in VIEWS:
@@ -70,7 +68,7 @@ class TransportBar(QWidget):
         self._time.setText(text)
 
     def set_speed_index(self, delta: int) -> None:
-        self._speed.setCurrentIndex(max(0, min(len(SPEEDS) - 1, self._speed.currentIndex() + delta)))
+        self._speed.step(delta)
 
     def set_view(self, mode: str) -> None:
         """Imposta la vista (video | black | side) come se la scegliessi qui."""
