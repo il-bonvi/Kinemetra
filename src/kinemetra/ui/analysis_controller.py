@@ -113,7 +113,9 @@ class AnalysisController(QObject):
             return
         self._click = (x, y)
         self.cancel_pick()
-        self.panel.set_status(f"Atleta scelto al frame {self._start + 1}. Premi Analizza (Ctrl+R).")
+        resume = " Il tracking riprende da qui." if wf.has_analysis(self.video) else ""
+        self.panel.set_status(f"Atleta scelto al frame {self._start + 1}.{resume} "
+                              "Premi Analizza (Ctrl+R).")
         self.message.emit("Atleta scelto.")
 
     # --- analisi -----------------------------------------------------------------------
@@ -130,7 +132,7 @@ class AnalysisController(QObject):
         def job(report):
             if click is not None:
                 n = info.n_frames
-                wf.run_tracking(video, click, start, detector=self.detector,
+                wf.run_tracking(video, click, start, n_frames=n, detector=self.detector,
                                 progress=lambda i: i % 10 == 0 and report(
                                     f"Tracking {i + 1}/{n}…", 0.5 * (i + 1) / n))
                 wf.run_pose(video, info, backend=self.backend,

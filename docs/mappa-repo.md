@@ -1,23 +1,30 @@
 # Mappa della repo — Kinemetra
 
-Radice: `STATO.md` (tappa), `README.md` (avvio), `pyproject.toml` (extra pose/ui/dev, entry point `kinemetra`), `.gitignore`, `.gitattributes`, `LICENSE`.
+Radice: `STATO.md`, `README.md`, `pyproject.toml` (entry point `kinemetra`), `.gitignore`, `.gitattributes`, `LICENSE`.
 
-## Codice — `src/kinemetra/`
-- `cli.py` parser e dispatch; `compare.py` confronto di due alzate (punti chiave, allineamento, velocità, metriche, CSV; senza UI); `workflow.py` flusso senza UI (persone, tracking, posa, `Analysis`, `summarize`, CSV); `cli_commands.py` probe, ingest, track, pose, process, ui; `cli_angles.py` angles; `cli_analyze.py` analyze (tutto in uno, salta i passi già fatti).
-- `ingest/`: `probe()` (metadati, rotazione, VFR), `ingest()` (H.264 CFR, GOP corto, `is_working()`), `trim.py` (`trim()` clip esatti al frame, nomi `_tNN`), `ffmpeg.py` (ricerca ffmpeg: env KINEMETRA_FFMPEG, PATH), `iter_frames()`/`read_frame()`/`FrameReader` (accesso casuale) in `frames.py`.
-- `tracking/`: `track_athlete()` e `Track` in `tracker.py`, `PersonDetector`/`RtmlibDetector` (YOLOX) in `detector.py`, `select_at_click()` in `boxes.py`, click e video di controllo in `debug.py`.
-- `pose/`: `PoseBackend` (Protocol, `base.py`), `RtmposeBackend` (rtmlib, Halpe26), `estimate_video()` in `run.py`, scheletro canonico a 19 punti in `skeleton.py`, video di controllo in `debug.py`.
-- `barbell/`: `ObjectBackend` e `Detection` (`base.py`), `detect_video()` e `detect_file()` con cache (`run.py`, `store.py`), `HoughBackend` provvisorio (`hough.py`), `Scale` (`scale.py`), `pick()` e `build_trajectory()` (`trajectory.py`), `bar_metrics()` e CSV (`metrics.py`).
-- `io/cache.py`: cache `.npz` + `.json` v1 (`save_cache`, `load_cache`, `CacheMeta`).
-- `processing/`: `process()` e `Processed` in `pipeline.py`; `gaps.py` (buchi brevi), `filters.py` (Butterworth fase zero), `sides.py` (lato vicino, direzione).
-- `angles/`: `compute_angles()` e `AngleResult` in `compute.py`, geometria e segni in `geometry.py`, `load_preset()` e validazione in `preset.py`.
-- `presets/*.yaml`: squat, deadlift, lunge, power_clean, olympic.
-- `ui/` (PySide6): `app.py` avvio e tema, `main_window.py` finestra, scorciatoie e flusso, `player.py` riproduzione, `video_view.py` frame, scheletro e riquadri, `angle_overlay.py` archi e valori degli angoli sul video, `timeline.py` barra con marcatori, `menus.py` menu e scorciatoie, `analysis_panel.py` scheda Analisi, `analysis_controller.py` scelta atleta/analisi/overlay, `graph.py` grafico angoli, `transport.py` comandi (velocità, vista), `segment_panel.py` elenco tagli, `segments.py` modello tagli (senza Qt), `compare_window.py` finestra Confronto (e `open_from_main`), `bar_panel.py` scheda Bilanciere, `bar_controller.py` flusso del bilanciere, `bar_graph.py` grafico h e v, `lift_pane.py` pannello di una alzata, `compare_plot.py` grafico A/B, `compare_table.py` metriche, `timecode.py`, `workers.py` thread per ingest/taglio.
-- `export/annotated.py`: video annotato (disegna con Qt su un buffer e scrive con ffmpeg); `ui/overlay_paint.py` disegno di scheletro e traiettoria condiviso da vista ed export, `ui/overlay_style.py` aspetto (lato, parti, colori, angoli), `ui/appearance_panel.py` scheda Aspetto, `ui/errors.py` registro degli errori imprevisti, `ui/angles_box.py` gruppo Angoli (valori, arco), `ui/wheel_guard.py` rotella solo su campi selezionati, `ui/look_bar.py` stili rapidi e salvati, `ui/look_store.py` stili salvati su disco (cartella utente), `ui/color_button.py` selettore di colore, `ui/appearance_colors.py` colori di singole linee e singoli angoli, `ui/appearance_link.py` collega Aspetto alla finestra (intervalli del lato lontano, salvataggio `.look.json` per video), `ui/scroll.py` schede scorrevoli, `ui/jobs.py` esecuzione dei compiti in thread per la finestra, `ui/export_dialog.py` e `ui/annotated_export.py` opzioni e flusso, `ui/prefetch.py` lettura dei frame in un thread per la riproduzione.
-- Segnaposto (solo docstring): `presets/__init__.py`, `pose/mediapipe.py`.
+## `src/kinemetra/`
+- `cli.py` parser e dispatch · `cli_commands.py` probe, ingest, track, pose, process, ui · `cli_angles.py` angles · `cli_analyze.py` analyze
+- `workflow.py` flusso senza UI (`Analysis`, `summarize`, CSV) · `compare.py` confronto di due alzate, senza UI
+- `ingest/`: `probe.py` metadati, rotazione, VFR · `convert.py` ingest H.264 CFR · `trim.py` clip esatti · `ffmpeg.py` ricerca ffmpeg · `frames.py` lettura frame
+- `tracking/`: `tracker.py` `track_athlete` · `detector.py` YOLOX persone · `boxes.py` scelta col clic · `debug.py` video di controllo
+- `pose/`: `base.py` `PoseBackend` · `rtmpose.py` backend rtmlib Halpe26 · `run.py` `estimate_video` · `skeleton.py` scheletro 19 punti · `debug.py` video di controllo · `mediapipe.py` segnaposto
+- `barbell/`: `base.py` `ObjectBackend` · `hough.py` rilevatore provvisorio · `run.py` rilevamento video · `store.py` cache · `scale.py` scala mm · `trajectory.py` traiettoria · `metrics.py` metriche, CSV
+- `io/cache.py`: cache `.npz` + `.json` v1
+- `processing/`: `pipeline.py` `process` · `gaps.py` buchi · `filters.py` Butterworth · `sides.py` lato vicino
+- `angles/`: `compute.py` `compute_angles` · `geometry.py` geometria, segni · `preset.py` caricamento preset
+- `presets/`: squat, deadlift, lunge, power_clean, olympic (`*.yaml`); `__init__.py` segnaposto
+- `export/annotated.py`: video annotato (Qt + ffmpeg)
+
+### `ui/` 
+- Finestra e riproduzione: `app.py` avvio, tema · `main_window.py` finestra, flusso · `menus.py` menu, scorciatoie · `player.py` · `prefetch.py` frame in thread · `video_view.py` · `timeline.py` · `transport.py` · `segments.py` modello tagli · `segment_panel.py` elenco tagli · `timecode.py` · `scroll.py` · `workers.py`, `jobs.py` thread · `errors.py` log errori · `wheel_guard.py` rotella
+- Analisi: `analysis_panel.py` scheda · `analysis_controller.py` flusso · `graph.py` grafico angoli · `angle_overlay.py` archi sul video · `angles_box.py` gruppo Angoli
+- Bilanciere: `bar_panel.py` scheda · `bar_controller.py` flusso · `bar_graph.py` grafico h, v
+- Confronto: `compare_window.py` finestra · `lift_pane.py` pannello alzata · `compare_plot.py` · `compare_table.py`
+- Aspetto: `appearance_panel.py` scheda · `appearance_colors.py` colori singoli · `appearance_link.py` lega a finestra, `.look.json` · `look_bar.py` stili rapidi · `look_store.py` stili salvati · `color_button.py` · `overlay_style.py` stile · `overlay_paint.py` disegno condiviso
+- Export: `export_dialog.py` opzioni · `annotated_export.py` flusso
 
 ## Test — `tests/<modulo>/`
-`barbell` (scala, traiettoria, metriche, cache, Hough), `export` (video annotato), `angles` (geometria, preset, CLI angles/analyze), `ingest` (clip sintetiche in `conftest.py`), `io`, `pose`, `processing`, `tracking`, `ui` (modello tagli, finestra e analisi offscreen con rilevatore finto); `test_workflow.py`; `test_compare.py`; `test_smoke.py` (import e CLI).
+`angles`, `barbell`, `export`, `ingest`, `io`, `pose`, `processing`, `tracking`, `ui`; `test_workflow/compare/smoke.py`.
 
 ## Comandi
 - Installazione: `pip install -e ".[dev,pose,ui]"`

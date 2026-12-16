@@ -3,7 +3,7 @@ import pytest
 
 from kinemetra.tracking import select_at_click, track_athlete
 from kinemetra.tracking.boxes import iou
-from kinemetra.tracking.tracker import DETECTED, NOT_TRACKED, PREDICTED
+from kinemetra.tracking.tracker import DETECTED, NOT_TRACKED, PREDICTED, Track, merge_tracks
 
 
 class ScriptedDetector:
@@ -98,3 +98,27 @@ def test_to_dict_is_json_serializable():
 
     tr = track_athlete(frames(2), ScriptedDetector([[box(100)], []]), (100, 200))
     assert json.loads(json.dumps(tr.to_dict()))["start_frame"] == 0
+
+
+def test_lost_athlete_is_not_replaced_by_someone_else():
+    per_frame = [[box(100)]] + [[] for _ in range(3)] + [[box(110)] for _ in range(6)]
+    tr = track_athlete(frames(10), ScriptedDetector(per_frame), (100, 200), max_lost=2)
+    assert (tr.status[4:] == NOT_TRACKED).all() and np.isnan(tr.boxes[4:]).all()
+
+
+def test_merge_tracks_keeps_old_before_new_start():
+    old = track_athlete(frames(8), ScriptedDetector([[box(100)]] + [[]] * 7), (100, 200), max_lost=2)
+    new = track_athlete(frames(8), ScriptedDetector([[box(300)]] * 3), (300, 200), start=5)
+    m = merge_tracks(old, new)
+    assert isinstance(m, Track) and m.start == 0
+    assert list(m.status[:3]) == [DETECTED, PREDICTED, PREDICTED]
+    assert (m.status[3:5] == NOT_TRACKED).all() and (m.status[5:] == DETECTED).all()
+    assert np.allclose(m.boxes[5:], np.array([box(300)] * 3))
+
+
+def test_n_frames_stops_reading_after_loss():
+    det = ScriptedDetector([[box(100)]] + [[]] * 20)
+    it = iter(range(100))
+    tr = track_athlete(it, det, (100, 200), max_lost=2, n_frames=100)
+    assert len(tr.status) == 100 and (tr.status[4:] == NOT_TRACKED).all()
+    assert next(it) < 10  # i frame restanti non sono stati letti

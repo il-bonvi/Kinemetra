@@ -57,14 +57,16 @@ def _match(pred: np.ndarray, dets: np.ndarray, lost: int, min_iou: float) -> int
 
 def track_athlete(frames: Iterable[np.ndarray], detector: PersonDetector,
                   click: tuple[float, float], start: int = 0, *, min_iou: float = 0.2,
-                  max_lost: int = 30,
+                  max_lost: int = 30, n_frames: int | None = None,
                   progress: Callable[[int], None] | None = None) -> Track:
     """Segue l'atleta cliccato a `start` per tutti i frame successivi.
 
     Ogni frame viene rilevato; l'associazione usa il riquadro predetto con la velocita'
     media recente (utile con movimenti rapidi). Se il rilevatore perde l'atleta, il
     riquadro viene stimato (status 2) per `max_lost` frame, poi resta non tracciato
-    (NaN) finche' non si riaggancia una persona coerente.
+    (NaN): il tracker non cerca piu' nessuno (nemmeno altre persone) e l'atleta si
+    riprende con un nuovo click, unendo i tratti con `merge_tracks`. Con `n_frames` il
+    ciclo si ferma alla perdita (niente lettura dei frame restanti) e il resto e' NaN.
     """
     boxes: list[np.ndarray] = []
     status: list[int] = []
@@ -77,12 +79,18 @@ def track_athlete(frames: Iterable[np.ndarray], detector: PersonDetector,
             boxes.append(nan)
             status.append(NOT_TRACKED)
             continue
-        dets = np.asarray(detector.detect(frame), dtype=float).reshape(-1, 4)
-        if last is None:
+        if last is not None and lost > max_lost:  # persa: attende un nuovo click
+            if n_frames is not None:
+                break
+            boxes.append(nan)
+            status.append(NOT_TRACKED)
+        elif last is None:
+            dets = np.asarray(detector.detect(frame), dtype=float).reshape(-1, 4)
             last = dets[select_at_click(dets, click)].copy()
             boxes.append(last.copy())
             status.append(DETECTED)
         else:
+            dets = np.asarray(detector.detect(frame), dtype=float).reshape(-1, 4)
             pred = last + vel
             m = _match(pred, dets, lost, min_iou) if len(dets) else None
             if m is not None:
@@ -105,4 +113,18 @@ def track_athlete(frames: Iterable[np.ndarray], detector: PersonDetector,
             progress(i)
     if last is None:
         raise ValueError("Il frame di partenza non esiste nel video.")
+    if n_frames is not None and len(boxes) < n_frames:
+        pad = n_frames - len(boxes)
+        boxes += [nan] * pad
+        status += [NOT_TRACKED] * pad
     return Track(np.array(boxes), np.array(status, dtype=np.int8), start)
+
+
+def merge_tracks(old: Track, new: Track) -> Track:
+    """Unisce due tracking dello stesso video: prima di `new.start` vale `old`, dopo `new`."""
+    if len(old.boxes) != len(new.boxes):
+        return new
+    k = new.start
+    boxes = np.vstack([old.boxes[:k], new.boxes[k:]])
+    status = np.concatenate([old.status[:k], new.status[k:]]).astype(np.int8)
+    return Track(boxes, status, min(old.start, new.start))

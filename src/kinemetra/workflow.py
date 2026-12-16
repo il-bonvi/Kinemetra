@@ -22,7 +22,7 @@ from kinemetra.io.cache import cache_paths
 from kinemetra.pose import estimate_video
 from kinemetra.processing import Processed, process
 from kinemetra.tracking import select_at_click, track_athlete
-from kinemetra.tracking.tracker import Track
+from kinemetra.tracking.tracker import Track, merge_tracks
 
 Progress = Callable[[int], None]
 _detector = None
@@ -58,10 +58,17 @@ def has_analysis(video: str | Path) -> bool:
 
 
 def run_tracking(video: str | Path, click: tuple[float, float], start: int = 0, *,
-                 detector=None, progress: Progress | None = None) -> Track:
-    """Segue l'atleta cliccato a `start` e salva `<video>.track.json`."""
+                 n_frames: int | None = None, detector=None, progress: Progress | None = None) -> Track:
+    """Segue l'atleta cliccato a `start` e salva `<video>.track.json`.
+
+    Se esiste gia' un tracking dello stesso video, i frame prima di `start` restano
+    quelli vecchi: cosi' un nuovo click riprende l'atleta dopo che e' uscito dal video.
+    """
     track = track_athlete(iter_frames(video), detector or get_detector(), click, start,
-                          progress=progress)
+                          n_frames=n_frames, progress=progress)
+    tf = track_file(video)
+    if tf.is_file():
+        track = merge_tracks(Track.from_dict(json.loads(tf.read_text(encoding="utf-8"))), track)
     track_file(video).write_text(json.dumps(track.to_dict()), encoding="utf-8")
     return track
 
