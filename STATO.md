@@ -9,6 +9,7 @@ Aggiornato: 16/12/2026 · Tappa: M1 completa + UI, confronto, bilanciere, export
 
 ## Da fare (in ordine)
 - [x] Atleta fuori dal video: ripresa col secondo clic (da provare su video reale).
+- [ ] Velocità: GPU/CPU fatto (`device.py`, da provare su RTX 3060); restano posa solo dal frame del clic dopo una ripresa e un solo passaggio sul video (decodifica unica).
 - [ ] Scheletro tratteggiato con vista perfetta (clean "J"): capire il motivo (servono `.json`/`.npz`).
 - [ ] Annotazione frame con scatole (COCO) per addestrare il rilevatore attrezzi; poi il rilevatore (licenza libera).
 - [ ] Caviglia instabile (video reali e cache) · M2 bake-off (20-30 clip, Kinovea) · CLI bilanciere.

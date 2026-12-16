@@ -8,6 +8,8 @@ from collections.abc import Sequence
 
 from kinemetra import __version__
 
+DEVICE_HELP = "calcolo dei modelli: auto (GPU se c'e', altrimenti CPU), gpu o cpu (default auto)"
+
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
@@ -35,6 +37,7 @@ def build_parser() -> argparse.ArgumentParser:
     t.add_argument("--frame", type=int, default=0, help="frame del click (default 0)")
     t.add_argument("--det-model", help="percorso o URL del modello YOLOX (default: rtmlib)")
     t.add_argument("--debug", action="store_true", help="scrive un video di controllo")
+    t.add_argument("--device", choices=["auto", "gpu", "cpu"], help=DEVICE_HELP)
 
     q = sub.add_parser("pose", help="stima le articolazioni dell'atleta tracciato e salva la cache")
     q.add_argument("video")
@@ -42,6 +45,7 @@ def build_parser() -> argparse.ArgumentParser:
                    default="balanced", help="dimensione del modello RTMPose (default balanced)")
     q.add_argument("--view", default="lateral", help="vista della ripresa (default lateral)")
     q.add_argument("--debug", action="store_true", help="scrive un video con lo scheletro")
+    q.add_argument("--device", choices=["auto", "gpu", "cpu"], help=DEVICE_HELP)
 
     r = sub.add_parser("process", help="riempie i buchi, filtra e riassume i punti in cache")
     r.add_argument("video")
@@ -81,6 +85,7 @@ def build_parser() -> argparse.ArgumentParser:
     n.add_argument("--no-filter", action="store_true")
     n.add_argument("--csv", action="store_true")
     n.add_argument("--debug", action="store_true", help="video di controllo di tracking e posa")
+    n.add_argument("--device", choices=["auto", "gpu", "cpu"], help=DEVICE_HELP)
     n.add_argument("--retrack", action="store_true", help="rifa tracking e posa")
     n.add_argument("--repose", action="store_true", help="rifa la posa")
     u = sub.add_parser("ui", help="apre l'interfaccia (player, marcatori e taglio dei video)")
@@ -105,6 +110,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
     from kinemetra.ingest import FFmpegError
 
+    if getattr(args, "device", None):
+        from kinemetra.device import set_preference
+
+        set_preference(args.device)
     try:
         return handler(args)
     except (FFmpegError, ValueError, RuntimeError) as exc:

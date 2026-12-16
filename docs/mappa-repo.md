@@ -4,7 +4,7 @@ Radice: `STATO.md`, `README.md`, `pyproject.toml` (entry point `kinemetra`), `.g
 
 ## `src/kinemetra/`
 - `cli.py` parser e dispatch · `cli_commands.py` probe, ingest, track, pose, process, ui · `cli_angles.py` angles · `cli_analyze.py` analyze
-- `workflow.py` flusso senza UI (`Analysis`, `summarize`, CSV) · `compare.py` confronto di due alzate, senza UI
+- `workflow.py` flusso senza UI (`Analysis`, `summarize`, CSV) · `compare.py` confronto, senza UI · `device.py` GPU/CPU dei modelli
 - `ingest/`: `probe.py` metadati, rotazione, VFR · `convert.py` ingest H.264 CFR · `trim.py` clip esatti · `ffmpeg.py` ricerca ffmpeg · `frames.py` lettura frame
 - `tracking/`: `tracker.py` `track_athlete` · `detector.py` YOLOX persone · `boxes.py` scelta col clic · `debug.py` video di controllo
 - `pose/`: `base.py` `PoseBackend` · `rtmpose.py` backend rtmlib Halpe26 · `run.py` `estimate_video` · `skeleton.py` scheletro 19 punti · `debug.py` video di controllo · `mediapipe.py` segnaposto

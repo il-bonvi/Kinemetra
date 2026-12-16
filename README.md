@@ -23,6 +23,14 @@ Verifica: `ffmpeg -version`, `ffprobe -version` e `kinemetra --help` devono risp
 
 Ogni nuova sessione: `.venv\Scripts\Activate.ps1`, poi i comandi sotto.
 
+### GPU NVIDIA (facoltativo)
+Senza questo passo Kinemetra funziona già, sulla CPU. Con una scheda NVIDIA (GTX/RTX) l'analisi è molto più veloce:
+1. Installa i driver NVIDIA aggiornati, CUDA 12 e cuDNN 9 (vedi i requisiti di ONNX Runtime GPU).
+2. Nel venv attivo: `pip uninstall -y onnxruntime` e poi `pip install onnxruntime-gpu` (le due versioni non devono convivere).
+3. Controllo: `python -c "import onnxruntime as o; print(o.get_available_providers())"` deve elencare `CUDAExecutionProvider`.
+
+Poi non serve altro: in modalità Automatico (scheda Analisi → «Calcolo modelli», o `--device auto|gpu|cpu`) l'app usa la GPU se c'è, altrimenti la CPU; all'avvio dell'analisi la barra di stato dice quale. Schede AMD/Intel o integrate: nessun passo, resta la CPU. Con una GPU debole conviene `--mode lightweight`.
+
 ## Avvio
 ```
 kinemetra ui [VIDEO]

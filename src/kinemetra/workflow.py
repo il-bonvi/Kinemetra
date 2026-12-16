@@ -31,7 +31,9 @@ _detector = None
 def get_detector():
     """Rilevatore di persone condiviso (il modello si carica una volta sola)."""
     global _detector
-    if _detector is None:
+    from kinemetra.device import resolve
+
+    if _detector is None or getattr(_detector, "device", resolve()) != resolve():
         from kinemetra.tracking.detector import DEFAULT_MODEL, RtmlibDetector
 
         _detector = RtmlibDetector(DEFAULT_MODEL)

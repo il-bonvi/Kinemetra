@@ -1,4 +1,4 @@
-"""Adattatore RTMPose (Halpe26, con piedi) via rtmlib/ONNX Runtime su CPU."""
+"""Adattatore RTMPose (Halpe26, con piedi) via rtmlib/ONNX Runtime (GPU o CPU, vedi `device.py`)."""
 
 from __future__ import annotations
 
@@ -19,15 +19,19 @@ MODELS = {
 
 class RtmposeBackend:
     def __init__(self, mode: str = "balanced", model: str | None = None,
-                 input_size: tuple[int, int] | None = None):
+                 input_size: tuple[int, int] | None = None,
+                 device: str | None = None):
         try:
             from rtmlib import RTMPose
         except ImportError as exc:
             raise RuntimeError('rtmlib non installato: esegui pip install -e ".[pose]"') from exc
+        from kinemetra.device import resolve
+
+        self.device = resolve(device)
         url, size = MODELS[mode]
         self.name = f"rtmpose-halpe26-{mode}" if model is None else f"rtmpose-halpe26-custom:{model}"
         self._model = RTMPose(model or url, model_input_size=input_size or size,
-                              backend="onnxruntime", device="cpu")
+                              backend="onnxruntime", device=self.device)
 
     def estimate(self, frame_bgr: np.ndarray, box: np.ndarray) -> np.ndarray:
         kpts, scores = self._model(frame_bgr, bboxes=[list(map(float, box))])

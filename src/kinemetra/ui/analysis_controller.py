@@ -11,6 +11,7 @@ from PySide6.QtCore import QObject, Signal
 
 from kinemetra import workflow as wf
 from kinemetra.angles import load_preset
+from kinemetra.device import label as device_label
 from kinemetra.ingest.probe import VideoInfo
 from kinemetra.pose.skeleton import NAMES
 from kinemetra.ui.analysis_panel import AnalysisPanel
@@ -128,6 +129,9 @@ class AnalysisController(QObject):
             return
         size = (info.width, info.height)
         cutoff, filt = self.panel.cutoff.value(), self.panel.filter_on.isChecked()
+
+        if click is not None:
+            self.message.emit(f"Analisi su {device_label()}.")
 
         def job(report):
             if click is not None:

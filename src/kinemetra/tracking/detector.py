@@ -20,19 +20,23 @@ class PersonDetector(Protocol):
 
 
 class RtmlibDetector:
-    """YOLOX via rtmlib/ONNX Runtime su CPU. Richiede l'extra `pose`."""
+    """YOLOX via rtmlib/ONNX Runtime (GPU o CPU, vedi `device.py`). Richiede l'extra `pose`."""
 
     def __init__(self, model: str = DEFAULT_MODEL, input_size: tuple[int, int] = (640, 640),
-                 score_thr: float = 0.5, nms_thr: float = 0.45):
+                 score_thr: float = 0.5, nms_thr: float = 0.45,
+                 device: str | None = None):
         try:
             from rtmlib import YOLOX
         except ImportError as exc:
             raise RuntimeError(
                 'rtmlib non installato: esegui pip install -e ".[pose]"'
             ) from exc
+        from kinemetra.device import resolve
+
+        self.device = resolve(device)
         self._model = YOLOX(model, model_input_size=input_size, det_mode="human",
                             score_thr=score_thr, nms_thr=nms_thr, backend="onnxruntime",
-                            device="cpu")
+                            device=self.device)
 
     def detect(self, frame_bgr: np.ndarray) -> np.ndarray:
         boxes = np.asarray(self._model(frame_bgr), dtype=float)

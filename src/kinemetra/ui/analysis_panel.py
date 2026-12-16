@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import numpy as np
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QSettings, Qt, Signal
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFormLayout, QHBoxLayout,
                                QLabel, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout,
                                QWidget)
 
 from kinemetra.angles import list_presets
+from kinemetra.device import set_preference
 from kinemetra.workflow import Extremes
 
 SIDES = [("Come il preset", None), ("Vicino alla camera", "auto"), ("Sinistro", "left"),
@@ -55,12 +56,22 @@ class AnalysisPanel(QWidget):
         self.cutoff.setRange(1.0, 30.0)
         self.cutoff.setValue(6.0)
         self.cutoff.setSuffix(" Hz")
+        self.device = QComboBox()
+        for text, key in (("Automatico", "auto"), ("GPU", "gpu"), ("CPU", "cpu")):
+            self.device.addItem(text, key)
+        self.device.setToolTip("Automatico: usa la GPU NVIDIA se disponibile (serve "
+                               "onnxruntime-gpu), altrimenti la CPU")
+        cfg = QSettings("Kinemetra", "Kinemetra")
+        self.device.setCurrentIndex(max(0, self.device.findData(cfg.value("device", "auto"))))
+        set_preference(self.device.currentData())
+        self.device.currentIndexChanged.connect(self._device_changed)
         self.skeleton = QCheckBox("Mostra scheletro sul video")
         self.skeleton.setChecked(True)
         form.addRow("Preset", self.preset)
         form.addRow("Lato", self.side)
         form.addRow("Atleta rivolto a", self.facing)
         form.addRow(self.clinical)
+        form.addRow("Calcolo modelli", self.device)
         form.addRow(self.filter_on, self.cutoff)
         self.show_angles = QCheckBox("Mostra angoli sul video  [D]")
         self.show_angles.setChecked(True)
@@ -118,6 +129,10 @@ class AnalysisPanel(QWidget):
         for w in (self._pick, self._run):
             w.setEnabled(on)
         self._csv.setEnabled(False)
+
+    def _device_changed(self) -> None:
+        set_preference(self.device.currentData())
+        QSettings("Kinemetra", "Kinemetra").setValue("device", self.device.currentData())
 
     def set_picking(self, on: bool) -> None:
         self._pick.setText("Clicca sull'atleta…  [Esc annulla]" if on else "1. Scegli atleta  [A]")
