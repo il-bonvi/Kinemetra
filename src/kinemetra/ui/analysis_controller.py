@@ -129,19 +129,23 @@ class AnalysisController(QObject):
             return
         size = (info.width, info.height)
         cutoff, filt = self.panel.cutoff.value(), self.panel.filter_on.isChecked()
+        mode = self.panel.model.currentData()
+        redo = click is not None or (self.backend is None and wf.pose_is_stale(video, mode))  # nuovo modello: rifà la posa
 
-        if click is not None:
-            self.message.emit(f"Analisi su {device_label()}.")
+        if redo:
+            self.message.emit(f"Analisi ({self.panel.model.currentText()}) su {device_label()}.")
 
         def job(report):
+            n, base = info.n_frames, 0.0
             if click is not None:
-                n = info.n_frames
                 wf.run_tracking(video, click, start, n_frames=n, detector=self.detector,
                                 progress=lambda i: i % 10 == 0 and report(
                                     f"Tracking {i + 1}/{n}…", 0.5 * (i + 1) / n))
-                wf.run_pose(video, info, backend=self.backend,
+                base = 0.5
+            if redo:
+                wf.run_pose(video, info, mode=mode, backend=self.backend,
                             progress=lambda i: i % 10 == 0 and report(
-                                f"Posa {i + 1}/{n}…", 0.5 + 0.5 * (i + 1) / n))
+                                f"Posa {i + 1}/{n}…", base + (1 - base) * (i + 1) / n))
             return wf.load_analysis(video, size, cutoff_hz=cutoff, filter_on=filt)
 
         def done(analysis):
@@ -163,7 +167,7 @@ class AnalysisController(QObject):
     def _set_analysis(self, a: wf.Analysis, used: tuple[float, bool], text: str) -> None:
         self.analysis, self._used = a, used
         self.recompute()
-        self.message.emit(text)
+        self.message.emit(f"{text} Modello: {a.meta.model}.")
 
     def recompute(self) -> None:
         """Ricalcola gli angoli con le opzioni del pannello (istantaneo)."""

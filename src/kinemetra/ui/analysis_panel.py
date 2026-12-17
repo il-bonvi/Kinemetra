@@ -16,6 +16,7 @@ from kinemetra.workflow import Extremes
 SIDES = [("Come il preset", None), ("Vicino alla camera", "auto"), ("Sinistro", "left"),
          ("Destro", "right"), ("Entrambi", "both")]
 FACINGS = [("Rilevato", None), ("Destra", 1), ("Sinistra", -1)]
+MODELS = [("Leggero (s)", "lightweight"), ("Bilanciato (m)", "balanced"), ("Preciso (x, più lento)", "performance")]
 
 
 class AnalysisPanel(QWidget):
@@ -61,7 +62,15 @@ class AnalysisPanel(QWidget):
             self.device.addItem(text, key)
         self.device.setToolTip("Automatico: usa la GPU NVIDIA se disponibile (serve "
                                "onnxruntime-gpu), altrimenti la CPU")
+        self.model = QComboBox()
+        for text, key in MODELS:
+            self.model.addItem(text, key)
+        self.model.setToolTip("Più grande = più preciso (soprattutto i piedi) ma più lento, specie su CPU. "
+                              "Se cambi modello, «Analizza» rifà la posa e sostituisce quella salvata.")
         cfg = QSettings("Kinemetra", "Kinemetra")
+        self.model.setCurrentIndex(max(0, self.model.findData(cfg.value("model", "balanced"))))
+        self.model.currentIndexChanged.connect(
+            lambda _=0: QSettings("Kinemetra", "Kinemetra").setValue("model", self.model.currentData()))
         self.device.setCurrentIndex(max(0, self.device.findData(cfg.value("device", "auto"))))
         set_preference(self.device.currentData())
         self.device.currentIndexChanged.connect(self._device_changed)
@@ -71,6 +80,7 @@ class AnalysisPanel(QWidget):
         form.addRow("Lato", self.side)
         form.addRow("Atleta rivolto a", self.facing)
         form.addRow(self.clinical)
+        form.addRow("Modello posa", self.model)
         form.addRow("Calcolo modelli", self.device)
         form.addRow(self.filter_on, self.cutoff)
         self.show_angles = QCheckBox("Mostra angoli sul video  [D]")

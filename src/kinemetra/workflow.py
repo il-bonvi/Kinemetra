@@ -15,6 +15,7 @@ from pathlib import Path
 import numpy as np
 
 from kinemetra.angles import AngleResult, Preset, compute_angles
+from kinemetra.corrections import load_corrections
 from kinemetra.ingest.frames import iter_frames
 from kinemetra.ingest.probe import VideoInfo
 from kinemetra.io import CacheMeta, load_cache, save_cache
@@ -57,6 +58,18 @@ def track_file(video: str | Path) -> Path:
 def has_analysis(video: str | Path) -> bool:
     npz, js = cache_paths(video)
     return track_file(video).is_file() and npz.is_file() and js.is_file()
+
+
+def pose_is_stale(video: str | Path, mode: str) -> bool:
+    """True se la cache c'è ed è stata fatta con un modello di posa diverso da `mode`."""
+    from kinemetra.pose.rtmpose import backend_name
+
+    js = cache_paths(video)[1]
+    try:
+        model = json.loads(js.read_text(encoding="utf-8")).get("model")
+    except (OSError, ValueError):
+        return False
+    return model is not None and model != backend_name(mode)
 
 
 def run_tracking(video: str | Path, click: tuple[float, float], start: int = 0, *,
@@ -108,6 +121,9 @@ class Analysis:
 def load_analysis(video: str | Path, frame_size: tuple[int, int], *, cutoff_hz: float = 6.0,
                   filter_on: bool = True) -> Analysis:
     raw, track, meta = load_cache(video)
+    corr = load_corrections(video)             # correzioni manuali sopra i punti del modello
+    if corr is not None:
+        raw = corr.apply(raw)
     proc = process(raw, meta.fps, cutoff_hz=cutoff_hz, filter_on=filter_on,
                    frame_size=frame_size, track=track)
     return Analysis(proc, track, meta)

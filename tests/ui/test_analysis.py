@@ -317,3 +317,22 @@ def test_hiding_one_angle_value_keeps_skeleton_and_others(win, clip):
     assert len(after) == before - 1
     ap.lists._show_all()
     assert len(an.labels_at(10)) == before
+
+
+@needs_ffmpeg
+def test_other_model_redoes_pose_without_new_click(win, clip, monkeypatch):
+    _open(win, clip)
+    an = win.analysis
+    an.start_pick()
+    _wait(win)
+    an._on_click(80, 60)
+    an.analyze()
+    _wait(win)                                   # cache fatta col modello "fake"
+    modes = []
+    monkeypatch.setattr(wf, "run_pose", lambda video, info, *, mode, backend, progress: modes.append(mode))
+    an.backend = None                            # backend reale: conta il modello scelto
+    panel = win.analysis_panel
+    panel.model.setCurrentIndex(panel.model.findData("performance"))
+    an.analyze()
+    _wait(win)
+    assert modes == ["performance"]              # niente clic: usa il tracking salvato

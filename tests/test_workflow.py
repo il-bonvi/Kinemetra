@@ -23,3 +23,18 @@ def test_write_csv(tmp_path):
     lines = out.read_text().splitlines()
     assert lines[0] == "frame,time_s,knee,hip,ankle,knee_unreliable,hip_unreliable,ankle_unreliable"
     assert lines[2].startswith("1,0.0400,10.00,,6.00,0,1,1")
+
+
+def test_pose_is_stale(tmp_path):
+    import json
+
+    from kinemetra.workflow import pose_is_stale
+
+    video = tmp_path / "v.kinemetra.mp4"
+    assert not pose_is_stale(video, "balanced")                      # nessuna cache
+    js = video.with_suffix(".json")
+    js.write_text(json.dumps({"model": "rtmpose-halpe26-balanced"}), encoding="utf-8")
+    assert not pose_is_stale(video, "balanced")
+    assert pose_is_stale(video, "performance")
+    js.write_text("non json", encoding="utf-8")
+    assert not pose_is_stale(video, "performance")                   # cache illeggibile: non decide

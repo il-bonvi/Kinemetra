@@ -17,6 +17,11 @@ MODELS = {
 }
 
 
+def backend_name(mode: str) -> str:
+    """Nome salvato nella cache per un modello standard (serve a capire se va rifatta la posa)."""
+    return f"rtmpose-halpe26-{mode}"
+
+
 class RtmposeBackend:
     def __init__(self, mode: str = "balanced", model: str | None = None,
                  input_size: tuple[int, int] | None = None,
@@ -29,7 +34,7 @@ class RtmposeBackend:
 
         self.device = resolve(device)
         url, size = MODELS[mode]
-        self.name = f"rtmpose-halpe26-{mode}" if model is None else f"rtmpose-halpe26-custom:{model}"
+        self.name = backend_name(mode) if model is None else f"rtmpose-halpe26-custom:{model}"
         self._model = RTMPose(model or url, model_input_size=input_size or size,
                               backend="onnxruntime", device=self.device)
 

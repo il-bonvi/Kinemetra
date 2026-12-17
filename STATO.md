@@ -1,5 +1,5 @@
 # STATO — Kinemetra
-Aggiornato: 17/12/2026 · Tappa: M1 completa + UI, confronto, bilanciere, export · In corso: riordino UX (Aspetto fatto), poi M5
+Aggiornato: 17/12/2026 · Tappa: M1 completa + UI, confronto, bilanciere, export · UX Aspetto fatta; prossimo: lavoro sul modello (M5 editor punti)
 ## Fatto
 - M1: `ingest`, `track`, `pose` (RTMPose Halpe26, cache `.npz`+`.json` v1), `process` (buchi <=0,2 s, Butterworth 6 Hz, lato vicino), `angles`, `analyze`. Provato su un video reale (power clean, da destra).
 - UI `kinemetra ui [video]`: tagli esatti al frame e scheda Analisi (atleta col clic, posa, angoli sul video, grafico, min/max, preset, CSV). Test solo su dati sintetici; da provare con alzate reali.
@@ -8,8 +8,8 @@ Aggiornato: 17/12/2026 · Tappa: M1 completa + UI, confronto, bilanciere, export
 - Aspetto: stili rapidi e propri (`~/.kinemetra/looks`), lato lontano, colori, spessori, alone; salvato per video (`.look.json`); vale in app ed export (Ctrl+Maiusc+V). Errori in `~/.kinemetra/errori.log`.
 ## Da fare (in ordine)
 - [ ] UX: scheda Aspetto riordinata in sezioni comprimibili, «Esporta» fisso (17/12, da provare in app). Restano da riordinare Tagli, Analisi, Bilanciere.
-- [ ] M5 editor punti nell'app: correzioni in file a parte (originale intatto), stati auto/confermato/corretto, ripristina e annulla, variazioni annotate; poi frame corretti = verità per M2 e per il fine-tuning RTMPose.
-- [ ] Selettore modello RTMPose in UI (oggi `balanced` 192×256; `performance` x 288×384 solo da CLI) e prova su caviglia prima di addestrare.
+- [ ] M5 editor punti: FATTO il motore (`corrections/`: file `.corr.json` a parte, stati auto/corretto/confermato, ripristina, annulla/ripeti, variazioni e bias per punto; `load_analysis` le applica). Manca l'interfaccia (trascinare i punti, conferma frame, salta ai frame da rivedere) e l'export per l'addestramento. Decisione aperta: dove sta l'editor (scheda «Correggi» vs finestra a parte).
+- [x] Selettore modello posa nella scheda Analisi (Leggero s / Bilanciato m / Preciso x, salvato; cambiando modello «Analizza» rifà la posa col tracking salvato e sostituisce la cache; da provare su RTX 3060). Resta: prova su caviglia.
 - [x] Fatti, da provare in app: ripresa tracking col secondo clic · singoli angoli nascosti · goniometro · velocità scritte · clic su punto/linea nel video (finestrella, «Elementi nascosti», «Ripristina i ritocchi»).
 - [ ] Velocità: GPU/CPU fatto (`device.py`, da provare su RTX 3060); restano posa solo dal frame del clic dopo una ripresa e un solo passaggio sul video (decodifica unica).
 - [ ] Scheletro tratteggiato con vista perfetta (clean "J"): capire il motivo (servono `.json`/`.npz`).

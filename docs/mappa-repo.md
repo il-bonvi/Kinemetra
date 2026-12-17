@@ -10,6 +10,7 @@ Radice: `STATO.md`, `README.md`, `pyproject.toml` (entry point `kinemetra`), `.g
 - `pose/`: `base.py` `PoseBackend` · `rtmpose.py` backend rtmlib Halpe26 · `run.py` `estimate_video` · `skeleton.py` scheletro 19 punti · `debug.py` video di controllo · `mediapipe.py` segnaposto
 - `barbell/`: `base.py` `ObjectBackend` · `hough.py` rilevatore provvisorio · `run.py` rilevamento video · `store.py` cache · `scale.py` scala mm · `trajectory.py` traiettoria · `metrics.py` metriche, CSV
 - `io/cache.py`: cache `.npz` + `.json` v1
+- `corrections/`: `store.py` `Corrections` (spostamenti, conferma frame, annulla/ripeti, variazioni) · `persist.py` `<video>.corr.json`
 - `processing/`: `pipeline.py` `process` · `gaps.py` buchi · `filters.py` Butterworth · `sides.py` lato vicino
 - `angles/`: `compute.py` `compute_angles` · `geometry.py` geometria, segni · `preset.py` caricamento preset
 - `presets/`: squat, deadlift, lunge, power_clean, olympic (`*.yaml`); `__init__.py` segnaposto
@@ -24,7 +25,7 @@ Radice: `STATO.md`, `README.md`, `pyproject.toml` (entry point `kinemetra`), `.g
 - Export: `export_dialog.py` opzioni · `annotated_export.py` flusso
 
 ## Test — `tests/<modulo>/`
-`angles`, `barbell`, `export`, `ingest`, `io`, `pose`, `processing`, `tracking`, `ui`; `test_workflow/compare/smoke.py`.
+`angles`, `barbell`, `corrections`, `export`, `ingest`, `io`, `pose`, `processing`, `tracking`, `ui`; `test_workflow/compare/smoke.py`.
 
 ## Comandi
 - Installazione: `pip install -e ".[dev,pose,ui]"`
