@@ -1,20 +1,26 @@
-"""Scheda Aspetto: cosa e come si disegna (scheletro, angoli). Vale in app e nel video esportato."""
+"""Scheda Aspetto: cosa e come si disegna (scheletro, angoli). Vale in app e nel video esportato.
+
+Ordine delle sezioni (dalla più usata alla più rara): Vista · Scheletro · Lato lontano ·
+Linee e punti · Colori · Angoli · Ritocchi sul video. «Esporta» sta fisso in basso.
+"""
 
 from __future__ import annotations
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFormLayout, QGridLayout,
-                               QGroupBox, QHBoxLayout, QLabel, QListWidget, QPushButton,
-                               QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QGridLayout, QHBoxLayout, QLabel,
+                               QListWidget, QPushButton, QVBoxLayout, QWidget)
 
-from kinemetra.ui.appearance_colors import ColorLists
 from kinemetra.ui.angles_box import AnglesBox
+from kinemetra.ui.appearance_colors import ColorLists
+from kinemetra.ui.appearance_style import read_style, write_style
+from kinemetra.ui.collapsible import Section
 from kinemetra.ui.color_button import ColorButton
 from kinemetra.ui.element_edits import ElementEdits
 from kinemetra.ui.hidden_list import HiddenList
 from kinemetra.ui.look_bar import LookBar
 from kinemetra.ui.overlay_style import (CUSTOM, DEFAULT_CUSTOM, DEFAULT_PART_COLORS, FAR_LOOKS, FAR_MODES,
                                         PALETTES, PARTS, POINT_MODES, POINT_STYLES, SIDES, UNCERTAIN, OverlayStyle)
+from kinemetra.ui.scroll import scrollable
 from kinemetra.ui.timecode import format_time
 
 
@@ -30,56 +36,68 @@ class AppearancePanel(QWidget):
         self.fps = 25.0
         self.ranges: list[tuple[int, int]] = []
         self.edits = ElementEdits()          # ritocchi a singoli punti e linee (clic sul video)
-        lay = QVBoxLayout(self)
+        inner = QWidget()
+        lay = QVBoxLayout(inner)
         self.looks = LookBar(self.style, self.set_style)
         lay.addWidget(self.looks)
-        vbox = QGroupBox("Vista in app")
-        vform = QFormLayout(vbox)
+        self.sections = [self._view_section(), self._skeleton_section(), self._far_section(),
+                         self._lines_section(), self._color_section(), self._angles_section(),
+                         self._edits_section()]
+        for sec in self.sections:
+            lay.addWidget(sec)
+        lay.addStretch(1)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.addWidget(scrollable(inner), 1)
+        outer.addLayout(self._footer())
+        self._sync()
+
+    # --- sezioni -----------------------------------------------------------------------
+    def _view_section(self) -> Section:
+        sec = Section("Vista")
         self.view_combo = QComboBox()
-        for text, mode in (("Video con scheletro", "video"), ("Solo scheletro", "black"), ("Video e scheletro affiancati", "side")):
+        for text, mode in (("Video con scheletro", "video"), ("Solo scheletro", "black"),
+                           ("Video e scheletro affiancati", "side")):
             self.view_combo.addItem(text, mode)
         self.view_combo.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
         self.view_combo.activated.connect(lambda i: self.view_requested.emit(self.view_combo.itemData(i)))
-        vform.addRow("Vista", self.view_combo)
-        lay.addWidget(vbox)
-        lay.addWidget(self._skeleton_box())
-        lay.addWidget(self._color_box())
-        self.lists = ColorLists()
-        self.lists.changed.connect(self.changed)
-        lay.addWidget(self.lists)
-        undo = QPushButton("Ripristina i ritocchi fatti sul video")
-        undo.setToolTip("Rimette in vista e come prima i punti e le linee ritoccati cliccando sul video")
-        undo.clicked.connect(lambda _=False: (self.edits.clear(), self._sync()))
-        lay.addWidget(undo)
-        self.hidden = HiddenList()
-        self.hidden.show_requested.connect(lambda k, c: self.edit_element(k, c, show=True))
-        lay.addWidget(self.hidden)
-        self.angles = AnglesBox()
-        self.angles.changed.connect(self.changed)
-        self.follow = self.angles.follow
-        lay.addWidget(self.angles)
-        note = QLabel("Quello che vedi nel video, con queste impostazioni, è ciò che viene esportato "
-                      "(vista, scheletro, angoli spuntati, traiettoria).")
-        note.setWordWrap(True)
-        lay.addWidget(note)
-        self.export = QPushButton("Esporta video annotato…  [Ctrl+Maiusc+V]")
-        self.export.clicked.connect(lambda _=False: self.export_requested.emit())
-        lay.addWidget(self.export)
-        lay.addStretch(1)
-        self._sync()
-
-    # --- costruzione -------------------------------------------------------------------
-    def _skeleton_box(self) -> QGroupBox:
-        box = QGroupBox("Scheletro")
-        form = QFormLayout(box)
+        sec.form.addRow("Vista", self.view_combo)
         self.side = self._combo(SIDES)
-        form.addRow("Lato", self.side)
+        sec.form.addRow("Lato", self.side)
+        return sec
+
+    def _skeleton_section(self) -> Section:
+        sec = Section("Scheletro")
+        grid = QGridLayout()
+        self.parts = {}
+        for n, (key, name) in enumerate(PARTS):
+            c = QCheckBox(name)
+            c.setChecked(True)
+            c.toggled.connect(lambda _=False: self.changed.emit())
+            self.parts[key] = c
+            grid.addWidget(c, n // 2, n % 2)
+        sec.form.addRow("Parti", grid)
+        self.points = self._check("Mostra i punti", True)
+        self.hip_center = self._check("Mostra il punto al centro del bacino", False)
+        sec.form.addRow(self.points)
+        sec.form.addRow(self.hip_center)
+        self.uncertain = self._combo(UNCERTAIN)
+        self.distal = self._check("Nascondi avambracci e piedi se incerti", False)
+        sec.form.addRow("Punti incerti", self.uncertain)
+        sec.form.addRow(self.distal)
+        return sec
+
+    def _far_section(self) -> Section:
+        sec = self.far_section = Section("Lato lontano", opened=False)
+        hint = QLabel("Attivo solo con «Entrambi i lati».")
+        hint.setWordWrap(True)
+        sec.form.addRow(hint)
         self.far = self._combo(FAR_MODES)
-        form.addRow("Lato lontano", self.far)
+        sec.form.addRow("Mostra", self.far)
         self.far_look = self._combo(FAR_LOOKS)
-        form.addRow("Aspetto lato lontano", self.far_look)
+        sec.form.addRow("Aspetto", self.far_look)
         self.far_opacity = self._spin(0.45, 0.1, 1.0, 0.05)
-        form.addRow("Opacità lato lontano", self.far_opacity)
+        sec.form.addRow("Opacità", self.far_opacity)
         self.range_list = QListWidget()
         self.range_list.setMaximumHeight(70)
         self.range_list.itemDoubleClicked.connect(
@@ -97,39 +115,31 @@ class AppearancePanel(QWidget):
         rl.addWidget(QLabel("Il lato lontano si vede solo in questi intervalli (doppio clic: vai):"))
         rl.addWidget(self.range_list)
         rl.addLayout(row)
-        form.addRow(self.range_box)
-        grid = QGridLayout()
-        self.parts = {}
-        for n, (key, name) in enumerate(PARTS):
-            c = QCheckBox(name)
-            c.setChecked(True)
-            c.toggled.connect(lambda _=False: self.changed.emit())
-            self.parts[key] = c
-            grid.addWidget(c, n // 2, n % 2)
-        form.addRow("Parti", grid)
-        self.uncertain = self._combo(UNCERTAIN)
-        self.distal = self._check("Nascondi avambracci e piedi se incerti", False)
-        form.addRow("Punti incerti", self.uncertain)
-        form.addRow(self.distal)
+        sec.form.addRow(self.range_box)
+        return sec
+
+    def _lines_section(self) -> Section:
+        sec = Section("Linee e punti", opened=False)
         self.width = self._spin(2.0, 0.5, 10.0, 0.5)
-        self.size = self._spin(3.5, 1.0, 12.0, 0.5)
-        self.points = self._check("Mostra i punti", True)
-        self.hip_center = self._check("Mostra il punto al centro del bacino", False)
+        self.opacity = self._spin(0.9, 0.2, 1.0, 0.1)
+        self.glow = self._spin(0.0, 0.0, 1.0, 0.1)
+        self.shadow = self._check("Ombra sotto le linee", False)
         self.width_l = self._spin(0.0, 0.0, 10.0, 0.5)
         self.width_r = self._spin(0.0, 0.0, 10.0, 0.5)
         for w in (self.width_l, self.width_r):
             w.setSpecialValueText("come le altre")
-        form.addRow("Spessore linee", self.width)
-        form.addRow("Spessore sinistro", self.width_l)
-        form.addRow("Spessore destro", self.width_r)
-        form.addRow("Dimensione punti", self.size)
-        form.addRow(self.points)
-        form.addRow(self.hip_center)
-        return box
+        self.size = self._spin(3.5, 1.0, 12.0, 0.5)
+        self.point_style = self._combo(POINT_STYLES)
+        for label, w in (("Spessore linee", self.width), ("Opacità linee", self.opacity),
+                         ("Alone luminoso", self.glow), (None, self.shadow),
+                         ("Spessore sinistro", self.width_l), ("Spessore destro", self.width_r),
+                         ("Dimensione punti", self.size), ("Forma dei punti", self.point_style)):
+            sec.form.addRow(label, w) if label else sec.form.addRow(w)
+        return sec
 
-    def _color_box(self) -> QGroupBox:
-        box = QGroupBox("Colori")
-        form = self.color_form = QFormLayout(box)
+    def _color_section(self) -> Section:
+        sec = Section("Colori", opened=False)
+        form = self.color_form = sec.form
         self.palette = self._combo([(n, n) for n in PALETTES] + [(CUSTOM, CUSTOM)])
         form.addRow("Linee", self.palette)
         self.custom = [self._swatch(c, t) for c, t in zip(DEFAULT_CUSTOM, ("Sinistro", "Destro", "Centro"))]
@@ -143,18 +153,44 @@ class AppearancePanel(QWidget):
         self.point_color = self._swatch("#ffffff", "Colore dei punti")
         self.single_row = self._row([self.point_color])
         form.addRow("colore unico", self.single_row)
-        self.point_style = self._combo(POINT_STYLES)
-        form.addRow("Forma dei punti", self.point_style)
-        self.opacity = self._spin(0.9, 0.2, 1.0, 0.1)
-        self.glow = self._spin(0.0, 0.0, 1.0, 0.1)
-        self.shadow = self._check("Ombra sotto le linee", False)
         self.bg = self._swatch("#000000", "Sfondo di «solo scheletro» e dei video affiancati")
-        form.addRow("Opacità linee", self.opacity)
-        form.addRow("Alone luminoso", self.glow)
-        form.addRow(self.shadow)
         form.addRow("Sfondo scheletro", self.bg)
-        return box
+        self.lists = ColorLists()
+        self.lists.changed.connect(self.changed)
+        sec.add(self.lists)
+        return sec
 
+    def _angles_section(self) -> Section:
+        sec = Section("Angoli", opened=False)
+        self.angles = AnglesBox()
+        self.angles.changed.connect(self.changed)
+        self.follow = self.angles.follow
+        sec.add(self.angles)
+        return sec
+
+    def _edits_section(self) -> Section:
+        sec = Section("Ritocchi sul video", opened=False)
+        undo = QPushButton("Ripristina i ritocchi fatti sul video")
+        undo.setToolTip("Rimette in vista e come prima i punti e le linee ritoccati cliccando sul video")
+        undo.clicked.connect(lambda _=False: (self.edits.clear(), self._sync()))
+        sec.add(undo)
+        self.hidden = HiddenList()
+        self.hidden.show_requested.connect(lambda k, c: self.edit_element(k, c, show=True))
+        sec.add(self.hidden)
+        return sec
+
+    def _footer(self) -> QVBoxLayout:
+        foot = QVBoxLayout()
+        foot.setContentsMargins(6, 4, 6, 6)
+        note = QLabel("Il video esportato mostra quello che vedi qui: vista, scheletro, angoli spuntati, traiettoria.")
+        note.setWordWrap(True)
+        foot.addWidget(note)
+        self.export = QPushButton("Esporta video annotato…  [Ctrl+Maiusc+V]")
+        self.export.clicked.connect(lambda _=False: self.export_requested.emit())
+        foot.addWidget(self.export)
+        return foot
+
+    # --- controlli ---------------------------------------------------------------------
     def _combo(self, options) -> QComboBox:
         c = QComboBox()
         for text, data in options:
@@ -196,10 +232,10 @@ class AppearancePanel(QWidget):
 
     def _sync(self) -> None:
         """Mostra solo i controlli che servono alle scelte fatte, poi avvisa del cambiamento."""
-        self.far.setEnabled(self.side.currentData() is None)
-        self.far_look.setEnabled(self.side.currentData() is None)
-        self.far_opacity.setEnabled(self.side.currentData() is None and self.far_look.currentData() == "faded")
-        self.range_box.setVisible(self.far.currentData() == "ranges" and self.side.currentData() is None)
+        both = self.side.currentData() is None
+        self.far_section.body.setEnabled(both)
+        self.far_opacity.setEnabled(both and self.far_look.currentData() == "faded")
+        self.range_box.setVisible(self.far.currentData() == "ranges" and both)
         for row, on in ((self.custom_row, self.palette.currentData() == CUSTOM),
                         (self.parts_row, self.point_mode.currentData() == "part"),
                         (self.single_row, self.point_mode.currentData() == "single")):
@@ -263,57 +299,7 @@ class AppearancePanel(QWidget):
         self._sync()
 
     def style(self) -> OverlayStyle:
-        return OverlayStyle(
-            side=self.side.currentData(), far_mode=self.far.currentData(),
-            far_ranges=tuple(self.ranges), far_look=self.far_look.currentData(),
-            far_opacity=self.far_opacity.value(), show_hip_center=self.hip_center.isChecked(),
-            parts=frozenset(k for k, c in self.parts.items() if c.isChecked()),
-            uncertain=self.uncertain.currentData(), hide_distal_uncertain=self.distal.isChecked(),
-            palette=self.palette.currentData(), custom=tuple(b.color() for b in self.custom),
-            point_mode=self.point_mode.currentData(), part_colors=tuple(b.color() for b in self.part_colors),
-            point_color=self.point_color.color(), bone_width=self.width.value(),
-            width_left=self.width_l.value(), width_right=self.width_r.value(),
-            bone_colors=tuple(self.lists.bone_over.items()), angle_colors=tuple(self.lists.angle_over.items()),
-            hidden_angles=tuple(sorted(self.lists.angle_hidden)),
-            point_size=self.size.value(), point_style=self.point_style.currentData(),
-            line_opacity=self.opacity.value(), glow=self.glow.value(), shadow=self.shadow.isChecked(),
-            bg_color=self.bg.color(), show_points=self.points.isChecked(), **self.angles.values(),
-            **self.edits.kwargs())
+        return read_style(self)
 
     def set_style(self, st: OverlayStyle) -> None:
-        """Imposta i controlli da uno stile salvato (senza emettere un cambiamento per ognuno)."""
-        self.blockSignals(True)
-        for combo, value in ((self.side, st.side), (self.far, st.far_mode), (self.uncertain, st.uncertain),
-                             (self.palette, st.palette), (self.point_mode, st.point_mode),
-                             (self.point_style, st.point_style), (self.far_look, st.far_look)):
-            combo.blockSignals(True)
-            combo.setCurrentIndex(max(0, combo.findData(value)))
-            combo.blockSignals(False)
-        for key, c in self.parts.items():
-            c.blockSignals(True)
-            c.setChecked(key in st.parts)
-            c.blockSignals(False)
-        for w, v in ((self.distal, st.hide_distal_uncertain), (self.points, st.show_points),
-                     (self.shadow, st.shadow), (self.hip_center, st.show_hip_center)):
-            w.blockSignals(True)
-            w.setChecked(v)
-            w.blockSignals(False)
-        for w, v in ((self.width, st.bone_width), (self.width_l, st.width_left), (self.width_r, st.width_right),
-                     (self.size, st.point_size),
-                     (self.opacity, st.line_opacity), (self.far_opacity, st.far_opacity), (self.glow, st.glow)):
-            w.blockSignals(True)
-            w.setValue(v)
-            w.blockSignals(False)
-        for b, c in zip(self.custom, st.custom):
-            b.set_color(c)
-        for b, c in zip(self.part_colors, st.part_colors):
-            b.set_color(c)
-        self.point_color.set_color(st.point_color)
-        self.bg.set_color(st.bg_color)
-        self.angles.load(st)
-        self.edits.load(st)
-        self.lists.set_overrides(dict(st.bone_colors), dict(st.angle_colors), st.hidden_angles)
-        self.ranges = list(st.far_ranges)
-        self._fill_ranges()
-        self.blockSignals(False)
-        self._sync()
+        write_style(self, st)

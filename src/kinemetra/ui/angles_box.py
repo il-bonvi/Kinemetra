@@ -1,19 +1,21 @@
-"""Gruppo «Angoli» della scheda Aspetto: valori, fondo e arco («goniometro»)."""
+"""Controlli «Angoli» della scheda Aspetto: valori, fondo e arco («goniometro»)."""
 
 from __future__ import annotations
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import QCheckBox, QDoubleSpinBox, QFormLayout, QGroupBox
+from PySide6.QtWidgets import QCheckBox, QDoubleSpinBox, QFormLayout, QWidget
 
 from kinemetra.ui.overlay_style import OverlayStyle
 
 
-class AnglesBox(QGroupBox):
+class AnglesBox(QWidget):
     changed = Signal()
 
     def __init__(self, parent=None) -> None:
-        super().__init__("Angoli", parent)
+        super().__init__(parent)
         form = QFormLayout(self)
+        form.setContentsMargins(0, 0, 0, 0)
+        form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
         self.scale = self._spin(1.0, 0.5, 3.0, 0.1)
         self.box = self._check("Fondo scuro dietro i valori", True)
         self.box_opacity = self._spin(0.6, 0.0, 1.0, 0.1)

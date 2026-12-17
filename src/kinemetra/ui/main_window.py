@@ -6,7 +6,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QSettings, Qt
 from PySide6.QtWidgets import (QFileDialog, QHBoxLayout, QMainWindow, QProgressBar,
-                               QTabWidget, QVBoxLayout, QWidget)
+                               QScrollArea, QTabWidget, QVBoxLayout, QWidget)
 
 from kinemetra.ingest import ingest, trim
 from kinemetra.ui import appearance_link as link
@@ -55,8 +55,9 @@ class MainWindow(JobMixin, QMainWindow):
         tabs = QTabWidget()
         self.appearance = AppearancePanel()
         for widget, title in ((self.panel, "Tagli"), (self.analysis_panel, "Analisi"),
-                              (self.bar_panel, "Bilanciere"), (self.appearance, "Aspetto")):
+                              (self.bar_panel, "Bilanciere")):
             tabs.addTab(scrollable(widget), title)       # schede alte: scorrono, non allungano la finestra
+        tabs.addTab(self.appearance, "Aspetto")          # scorre da sé, con «Esporta» fisso in basso
         self.appearance.export_requested.connect(self.export_annotated)
         tabs.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         tabs.setMinimumWidth(300)
@@ -125,12 +126,16 @@ class MainWindow(JobMixin, QMainWindow):
             self.open_path(path)
 
     def current_panel(self) -> QWidget:
-        """Il pannello della scheda aperta (dentro l'area scorrevole)."""
-        return self.tabs.currentWidget().widget()
+        """Il pannello della scheda aperta (dentro l'area scorrevole, se c'è)."""
+        return self._panel_at(self.tabs.currentIndex())
+
+    def _panel_at(self, i: int) -> QWidget:
+        w = self.tabs.widget(i)
+        return w.widget() if isinstance(w, QScrollArea) else w
 
     def show_panel(self, panel: QWidget) -> None:
         for i in range(self.tabs.count()):
-            if self.tabs.widget(i).widget() is panel:
+            if self._panel_at(i) is panel:
                 self.tabs.setCurrentIndex(i)
 
     def open_path(self, path: str) -> None:
