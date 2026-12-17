@@ -1,3 +1,6 @@
+import sys
+from types import SimpleNamespace
+
 import pytest
 
 from kinemetra import device
@@ -20,6 +23,23 @@ def test_auto_uses_gpu_only_if_available(monkeypatch):
     assert device.resolve("auto") == "cuda"
     monkeypatch.setattr(device, "gpu_available", lambda: False)
     assert device.resolve("auto") == "cpu"
+
+
+def test_gpu_available_preloads_runtime_dlls(monkeypatch):
+    calls = []
+
+    def providers():
+        assert calls == ["preload"]
+        return ["CUDAExecutionProvider", "CPUExecutionProvider"]
+
+    fake_ort = SimpleNamespace(
+        preload_dlls=lambda: calls.append("preload"),
+        get_available_providers=providers,
+    )
+    monkeypatch.setitem(sys.modules, "onnxruntime", fake_ort)
+
+    assert device.gpu_available()
+    assert calls == ["preload"]
 
 
 def test_gpu_without_provider_falls_back_with_warning(monkeypatch):

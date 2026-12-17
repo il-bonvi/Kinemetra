@@ -10,6 +10,8 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFormLayout
 from kinemetra.ui.appearance_colors import ColorLists
 from kinemetra.ui.angles_box import AnglesBox
 from kinemetra.ui.color_button import ColorButton
+from kinemetra.ui.element_edits import ElementEdits
+from kinemetra.ui.hidden_list import HiddenList
 from kinemetra.ui.look_bar import LookBar
 from kinemetra.ui.overlay_style import (CUSTOM, DEFAULT_CUSTOM, DEFAULT_PART_COLORS, FAR_LOOKS, FAR_MODES,
                                         PALETTES, PARTS, POINT_MODES, POINT_STYLES, SIDES, UNCERTAIN, OverlayStyle)
@@ -27,6 +29,7 @@ class AppearancePanel(QWidget):
         super().__init__(parent)
         self.fps = 25.0
         self.ranges: list[tuple[int, int]] = []
+        self.edits = ElementEdits()          # ritocchi a singoli punti e linee (clic sul video)
         lay = QVBoxLayout(self)
         self.looks = LookBar(self.style, self.set_style)
         lay.addWidget(self.looks)
@@ -44,6 +47,13 @@ class AppearancePanel(QWidget):
         self.lists = ColorLists()
         self.lists.changed.connect(self.changed)
         lay.addWidget(self.lists)
+        undo = QPushButton("Ripristina i ritocchi fatti sul video")
+        undo.setToolTip("Rimette in vista e come prima i punti e le linee ritoccati cliccando sul video")
+        undo.clicked.connect(lambda _=False: (self.edits.clear(), self._sync()))
+        lay.addWidget(undo)
+        self.hidden = HiddenList()
+        self.hidden.show_requested.connect(lambda k, c: self.edit_element(k, c, show=True))
+        lay.addWidget(self.hidden)
         self.angles = AnglesBox()
         self.angles.changed.connect(self.changed)
         self.follow = self.angles.follow
@@ -196,6 +206,8 @@ class AppearancePanel(QWidget):
             self.color_form.setRowVisible(row, on)        # nasconde anche l'etichetta
         if hasattr(self, "lists"):                            # non ancora costruito durante l'avvio
             self.lists.set_line_default(lambda n: "#%02x%02x%02x" % self.style().line_color(n))
+        if hasattr(self, "hidden"):                          # non ancora costruito durante l'avvio
+            self.hidden.set_items(sorted(self.edits.bone_hidden), sorted(self.edits.point_hidden))
         self.changed.emit()
 
     # --- intervalli del lato lontano ---------------------------------------------------
@@ -227,6 +239,29 @@ class AppearancePanel(QWidget):
                                     f"(frame {a + 1}–{b + 1})")
 
     # --- stile -------------------------------------------------------------------------
+    def edit_element(self, kind: str, key: str, *, color: str | None = None, size: float | None = None,
+                     hide: bool = False, reset: bool = False, show: bool = False) -> None:
+        """Ritocco di un punto ("point") o di una linea ("bone", chiave "a|b") cliccati sul video."""
+        e, bone = self.edits, kind == "bone"
+        if reset:
+            e.reset(kind, key)
+            if bone:
+                self.lists.bone_over.pop(key, None)
+                self.lists.refresh()
+        if hide:
+            (e.bone_hidden if bone else e.point_hidden).add(key)
+        if show:
+            (e.bone_hidden if bone else e.point_hidden).discard(key)
+        if color is not None:
+            if bone:
+                self.lists.bone_over[key] = color
+                self.lists.refresh()
+            else:
+                e.point_color[key] = color
+        if size is not None:
+            (e.bone_width if bone else e.point_size)[key] = size
+        self._sync()
+
     def style(self) -> OverlayStyle:
         return OverlayStyle(
             side=self.side.currentData(), far_mode=self.far.currentData(),
@@ -242,7 +277,8 @@ class AppearancePanel(QWidget):
             hidden_angles=tuple(sorted(self.lists.angle_hidden)),
             point_size=self.size.value(), point_style=self.point_style.currentData(),
             line_opacity=self.opacity.value(), glow=self.glow.value(), shadow=self.shadow.isChecked(),
-            bg_color=self.bg.color(), show_points=self.points.isChecked(), **self.angles.values())
+            bg_color=self.bg.color(), show_points=self.points.isChecked(), **self.angles.values(),
+            **self.edits.kwargs())
 
     def set_style(self, st: OverlayStyle) -> None:
         """Imposta i controlli da uno stile salvato (senza emettere un cambiamento per ognuno)."""
@@ -275,6 +311,7 @@ class AppearancePanel(QWidget):
         self.point_color.set_color(st.point_color)
         self.bg.set_color(st.bg_color)
         self.angles.load(st)
+        self.edits.load(st)
         self.lists.set_overrides(dict(st.bone_colors), dict(st.angle_colors), st.hidden_angles)
         self.ranges = list(st.far_ranges)
         self._fill_ranges()

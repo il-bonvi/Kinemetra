@@ -20,7 +20,7 @@ Radice: `STATO.md`, `README.md`, `pyproject.toml` (entry point `kinemetra`), `.g
 - Analisi: `analysis_panel.py` scheda · `analysis_controller.py` flusso · `graph.py` grafico angoli · `angle_overlay.py` archi sul video · `angles_box.py` gruppo Angoli
 - Bilanciere: `bar_panel.py` scheda · `bar_controller.py` flusso · `bar_graph.py` grafico h, v
 - Confronto: `compare_window.py` finestra · `lift_pane.py` pannello alzata · `compare_plot.py` · `compare_table.py`
-- Aspetto: `appearance_panel.py` scheda · `appearance_colors.py` colori singoli · `appearance_link.py` lega a finestra, `.look.json` · `look_bar.py` stili rapidi · `look_store.py` stili salvati · `color_button.py` · `overlay_style.py` stile · `overlay_paint.py` disegno condiviso
+- Aspetto: `hit_test.py` punto/linea sotto il clic · `element_edits.py` ritocchi per elemento · `element_popup.py` finestrella del ritocco · `hidden_list.py` elenco nascosti con «Mostra» · `appearance_panel.py` scheda · `appearance_colors.py` colori singoli · `appearance_link.py` lega a finestra, `.look.json` · `look_bar.py` stili rapidi · `look_store.py` stili salvati · `color_button.py` · `overlay_style.py` stile · `overlay_paint.py` disegno condiviso
 - Export: `export_dialog.py` opzioni · `annotated_export.py` flusso
 
 ## Test — `tests/<modulo>/`

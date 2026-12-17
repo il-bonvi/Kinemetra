@@ -8,6 +8,7 @@ from PySide6.QtGui import QColor, QImage, QPainter, QPen
 from PySide6.QtWidgets import QWidget
 
 from kinemetra.ui.angle_overlay import AngleLabel, paint_angles
+from kinemetra.ui.hit_test import hit
 from kinemetra.ui.overlay_paint import paint_bar, paint_skeleton
 from kinemetra.ui.overlay_style import OverlayStyle
 
@@ -16,6 +17,7 @@ from kinemetra.ui.overlay_style import OverlayStyle
 class VideoView(QWidget):
     file_dropped = Signal(str)
     image_clicked = Signal(float, float)  # in pixel del video, solo in modalita' scelta
+    element_clicked = Signal(str, str, object)  # ("point"|"bone", chiave, posizione sullo schermo)
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
@@ -166,8 +168,22 @@ class VideoView(QWidget):
         if self._angles:
             paint_angles(p, self._angles, lambda x, y: self._to_widget(x, y, r), self.style)
 
+    def _click_element(self, e) -> None:
+        """Clic fuori dalla scelta dell'atleta: se cade su un punto o una linea dello scheletro."""
+        if self._skeleton is None:
+            return
+        r = self._rects()[1]
+        xy, bad = self._skeleton
+        found = hit(xy, bad, lambda x, y: (lambda q: (q.x(), q.y()))(self._to_widget(x, y, r)),
+                    self.style, (e.position().x(), e.position().y()))
+        if found:
+            self.element_clicked.emit(found[0], found[1], e.globalPosition().toPoint())
+
     def mousePressEvent(self, e) -> None:
-        if not (self.picking and self._img is not None and e.button() == Qt.MouseButton.LeftButton):
+        if self._img is None or e.button() != Qt.MouseButton.LeftButton:
+            return
+        if not self.picking:
+            self._click_element(e)
             return
         left, right = self._rects()
         for r in (left, right) if right != left else (left,):  # in affiancato vale anche il destro

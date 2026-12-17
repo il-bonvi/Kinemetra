@@ -57,7 +57,8 @@ _BASE_LOOK = dict(palette="Standard", point_mode="angle", bone_colors=(), angle_
                   width_left=0.0, width_right=0.0, point_size=3.5, point_style="fill", line_opacity=0.9,
                   glow=0.0, shadow=False, bg_color="#000000", show_points=True,
                   angle_scale=1.0, angle_box=True, box_opacity=0.6, arc_show=True, arc_width=2.0,
-                  arc_radius=1.0, arc_fill=0.0, arc_under=False, arc_bones=False, far_look="auto", far_opacity=0.45, show_hip_center=False)
+                  arc_radius=1.0, arc_fill=0.0, arc_under=False, arc_bones=False, bone_widths=(), hidden_bones=(),
+                  point_colors=(), point_sizes=(), hidden_points=(), far_look="auto", far_opacity=0.45, show_hip_center=False)
 QUICK_STYLES = {
     "Standard": dict(_BASE_LOOK),
     "Social": dict(_BASE_LOOK, palette="Verde", point_mode="angle", bone_width=4.5, point_size=5.5,
@@ -90,6 +91,11 @@ class OverlayStyle:
     custom: tuple = DEFAULT_CUSTOM          # colori delle linee (sx, dx, centro) se personalizzata
     bone_colors: tuple = ()                 # (("a|b", "#rrggbb"), ...) colore di singole linee
     angle_colors: tuple = ()                # (("id angolo", "#rrggbb"), ...) colore di singoli angoli
+    bone_widths: tuple = ()                 # (("a|b", spessore), ...) ritocchi fatti cliccando sul video
+    hidden_bones: tuple = ()                # ("a|b", ...) linee nascoste
+    point_colors: tuple = ()                # (("punto", "#rrggbb"), ...)
+    point_sizes: tuple = ()                 # (("punto", dimensione), ...)
+    hidden_points: tuple = ()               # ("punto", ...) punti nascosti
     hidden_angles: tuple = ()               # id degli angoli di cui non si mostra il valore sul video
     vertex_colors: tuple = ()               # (("punto", "#rrggbb"), ...) calcolato dall'app, non salvato
     point_mode: str = "angle"               # colore dei punti: come gli angoli | linee | per parte | unico
@@ -151,6 +157,9 @@ class OverlayStyle:
 
     def width_of(self, a: str, b: str) -> float:
         """Spessore dell'osso a-b: del lato se i due punti sono dello stesso lato, altrimenti centrale."""
+        own = dict(self.bone_widths).get(f"{a}|{b}")
+        if own:
+            return own
         if a.startswith("l_") and b.startswith("l_"):
             return self.width_left or self.bone_width
         if a.startswith("r_") and b.startswith("r_"):
@@ -176,7 +185,19 @@ class OverlayStyle:
             left, right, center = PALETTES.get(self.palette, PALETTES["Standard"])
         return left if name.startswith("l_") else right if name.startswith("r_") else center
 
+    def bone_hidden(self, a: str, b: str) -> bool:
+        return f"{a}|{b}" in self.hidden_bones
+
+    def point_hidden(self, name: str) -> bool:
+        return name in self.hidden_points
+
+    def size_of(self, name: str) -> float:
+        return dict(self.point_sizes).get(name) or self.point_size
+
     def point_rgb(self, name: str) -> tuple[int, int, int]:
+        own = dict(self.point_colors).get(name)
+        if own:
+            return _rgb(own)
         if self.point_mode == "single":
             return _rgb(self.point_color)
         if self.point_mode == "angle":
@@ -223,8 +244,12 @@ class OverlayStyle:
             elif k in ("glow", "line_opacity", "box_opacity", "arc_width", "arc_radius", "arc_fill", "width_left", "width_right", "bone_width",
                        "point_size", "angle_scale", "far_opacity"):
                 v = float(v)
-            elif k == "hidden_angles":
+            elif k in ("hidden_angles", "hidden_bones", "hidden_points"):
                 v = tuple(str(x) for x in v)
+            elif k in ("bone_widths", "point_sizes"):
+                v = tuple((str(a), float(b)) for a, b in v)
+            elif k == "point_colors":
+                v = tuple((str(a), str(b)) for a, b in v)
             elif k in ("bone_colors", "angle_colors"):
                 v = tuple((str(a), str(b)) for a, b in v)
             elif k in ("custom", "part_colors"):

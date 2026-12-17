@@ -221,3 +221,32 @@ def test_arc_bones_colors_the_segments_inside_the_protractor():
 
     assert not _red(_angle_img(OverlayStyle(), "over"), 50, 42)
     assert _red(_angle_img(replace(OverlayStyle(), arc_bones=True), "over"), 50, 42)
+
+
+def test_element_edit_through_panel_reaches_style_and_paint():
+    import numpy as np
+
+    ap = AppearancePanel()
+    ap.edit_element("point", "l_knee", color="#112233", size=9.0)
+    ap.edit_element("bone", "l_hip|l_knee", color="#445566", size=6.0)
+    ap.edit_element("point", "nose", hide=True)
+    st = ap.style()
+    assert st.size_of("l_knee") == 9.0 and st.width_of("l_hip", "l_knee") == 6.0
+    assert st.bone_rgb("l_hip", "l_knee") == (0x44, 0x55, 0x66) and st.point_hidden("nose")
+    ap.edit_element("point", "l_knee", reset=True)
+    assert ap.style().size_of("l_knee") == ap.style().point_size
+    ap.edits.clear()
+    ap._sync()
+    assert not ap.style().hidden_points
+    assert np is not None
+
+
+def test_hidden_elements_listed_and_shown_again_one_by_one():
+    ap = AppearancePanel()
+    ap.edit_element("point", "nose", hide=True)
+    ap.edit_element("bone", "neck|nose", hide=True)
+    ap.edit_element("point", "l_knee", size=8.0)
+    assert ap.style().hidden_points == ("nose",) and ap.hidden.isHidden() is False
+    ap.hidden.show_requested.emit("point", "nose")
+    st = ap.style()
+    assert st.hidden_points == () and st.hidden_bones == ("neck|nose",) and st.size_of("l_knee") == 8.0

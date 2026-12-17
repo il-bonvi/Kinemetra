@@ -29,6 +29,9 @@ def gpu_available() -> bool:
         import onnxruntime
     except ImportError:
         return False
+    preload_dlls = getattr(onnxruntime, "preload_dlls", None)
+    if preload_dlls is not None:
+        preload_dlls()
     return "CUDAExecutionProvider" in onnxruntime.get_available_providers()
 
 

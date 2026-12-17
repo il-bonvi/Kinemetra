@@ -6,6 +6,7 @@ import json
 from dataclasses import replace
 from pathlib import Path
 
+from kinemetra.ui.element_popup import open_element_dialog
 from kinemetra.ui.overlay_style import OverlayStyle
 
 
@@ -21,6 +22,7 @@ def connect_appearance(win) -> None:
     ap.changed.connect(lambda: save_look(win))
     ap.add_range_requested.connect(lambda: add_range(win))
     ap.view_requested.connect(win.transport.set_view)
+    win.view.element_clicked.connect(lambda kind, key, pos: open_element_dialog(win, kind, key, pos))
     win.transport.view_changed.connect(ap.show_view)
     ap.goto_requested.connect(lambda i: (win.player.pause(), win.player.seek(i)))
 

@@ -33,7 +33,7 @@ def paint_skeleton(p: QPainter, to_widget: ToWidget, xy: np.ndarray, bad: np.nda
 
     for a, b in BONES:
         part = BONE_PART[(a, b)]
-        if part not in st.parts or st.hides_side(a) or st.hides_side(b):
+        if part not in st.parts or st.hides_side(a) or st.hides_side(b) or st.bone_hidden(a, b):
             continue
         pa, pb = pt(a), pt(b)
         if pa and pb:
@@ -58,11 +58,12 @@ def paint_skeleton(p: QPainter, to_widget: ToWidget, xy: np.ndarray, bad: np.nda
             _line(p, pa[1], pb[1], c, w, dim)
     if not st.show_points:
         return
-    r = st.point_size
     for name, i in INDEX.items():
         part = POINT_PART[name]
-        if part not in st.parts or st.hides_side(name) or (name == "hip_center" and not st.show_hip_center):
+        if part not in st.parts or st.hides_side(name) or st.point_hidden(name) or (
+                name == "hip_center" and not st.show_hip_center):
             continue
+        r = st.size_of(name)
         q = pt(name)
         if q:
             dim = bool(bad[i]) and st.uncertain != "normal"
