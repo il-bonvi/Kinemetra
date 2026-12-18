@@ -131,6 +131,32 @@ class Corrections:
             done.append(f)
         return done
 
+    def hold(self, first: int, last: int, name: str, xy: tuple[float, float], originals: np.ndarray,
+             *, occluded: bool = False, keep: int | None = None) -> list[int]:
+        """Mette il punto nella stessa posizione in tutti i frame da `first` a `last` (compresi),
+        anche dove l'avevi già corretto, tranne `keep` (il frame da cui prendi la posizione).
+        Un solo annulla. Restituisce i frame riempiti."""
+        _check(first, name)
+        x, y = float(xy[0]), float(xy[1])
+        if first > last or not (np.isfinite(x) and np.isfinite(y)):
+            raise ValueError("Intervallo o posizione non validi.")
+        self._group += 1
+        done = []
+        for f in range(first, last + 1):
+            if f == keep:
+                continue
+            ox, oy = (float(v) for v in originals[f, INDEX[name], :2]) if f < len(originals) else (x, y)
+            if not (np.isfinite(ox) and np.isfinite(oy)):
+                ox, oy = x, y
+            old = self._frames.get(f, {}).get("points", {}).get(name)
+            if old is not None:
+                ox, oy = old[2], old[3]                      # l'originale resta quello del modello
+            new = self._copy(f)
+            new["points"][name] = [x, y, ox, oy, INTERPOLATED | (OCCLUDED if occluded else 0)]
+            self._set(f, new, keep_group=True)
+            done.append(f)
+        return done
+
     def restore(self, frame: int, name: str) -> None:
         """Torna al valore del modello per un punto."""
         _check(frame, name)
@@ -151,6 +177,22 @@ class Corrections:
         if new["reviewed"] != on:
             new["reviewed"] = on
             self._set(frame, new)
+
+    def confirm_range(self, frames: range | list[int]) -> list[int]:
+        """Conferma tanti frame insieme (un solo annulla). Un frame senza correzioni confermato
+        vuol dire «i punti del modello vanno bene». Restituisce i frame cambiati."""
+        self._group += 1
+        done = []
+        for f in frames:
+            if f < 0:
+                raise ValueError("Frame non valido.")
+            if self._frames.get(f, {}).get("reviewed"):
+                continue
+            new = self._copy(f)
+            new["reviewed"] = True
+            self._set(f, new, keep_group=True)
+            done.append(f)
+        return done
 
     # --- annulla / ripeti --------------------------------------------------------------
     def can_undo(self) -> bool:

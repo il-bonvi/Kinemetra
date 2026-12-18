@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import QCheckBox, QGroupBox, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtGui import QColor
+from PySide6.QtWidgets import (QCheckBox, QGroupBox, QHBoxLayout, QLabel, QListWidget, QListWidgetItem,
+                               QPushButton, QVBoxLayout, QWidget)
 
 _PART = {"shoulder": "spalla", "elbow": "gomito", "wrist": "polso", "hip": "anca", "knee": "ginocchio",
          "ankle": "caviglia", "heel": "tallone", "toe": "punta del piede"}
@@ -17,14 +19,22 @@ def point_label(name: str) -> str:
 
 
 class CorrectPanel(QWidget):
+    _on = False
+    _ab: tuple = (None, None)
     edit_toggled = Signal(bool)
     confirm_requested = Signal()
     restore_frame_requested = Signal()
     restore_point_requested = Signal()
     occluded_toggled = Signal(bool)
     interpolate_requested = Signal()
+    mark_requested = Signal(str)         # "A" / "B": segna il frame corrente
+    confirm_range_requested = Signal()
+    confirm_pending_requested = Signal()
+    fill_requested = Signal(str)         # "A" / "B": tutti i frame come in A / in B
     undo_requested = Signal()
     redo_requested = Signal()
+    neighbor_requested = Signal(int)     # -1 / +1: frame rivisto precedente / successivo
+    frame_requested = Signal(int)        # vai a questo frame (clic nell'elenco)
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
@@ -73,31 +83,93 @@ class CorrectPanel(QWidget):
         pl.addLayout(row2)
         lay.addWidget(point)
 
+        span = QGroupBox("Stesso punto su un intervallo (A–B)")
+        sl = QVBoxLayout(span)
+        self.ends = QLabel("")
+        self.ends.setWordWrap(True)
+        sl.addWidget(self.ends)
+        how = QLabel("1. Clicca il punto sul video.\n2. Su un frame premi Segna A, su un altro Segna B.\n"
+                     "3. Scegli se il punto resta come in A o come in B.")
+        how.setWordWrap(True)
+        sl.addWidget(how)
+        self.mark_a = self._pair("Segna A  [A]", "A", self.mark_requested, "Il frame corrente è un estremo")
+        self.mark_b = self._pair("Segna B  [B]", "B", self.mark_requested, "Il frame corrente è l'altro estremo")
+        self.fill_a = self._pair("Tutti come in A  [Maiusc+A]", "A", self.fill_requested,
+                                 "Tutti i frame da A a B avranno il punto dov'è in A")
+        self.fill_b = self._pair("Tutti come in B  [Maiusc+B]", "B", self.fill_requested,
+                                 "Tutti i frame da A a B avranno il punto dov'è in B")
+        self.confirm_ab = self._button("Conferma tutti i frame da A a B", self.confirm_range_requested,
+                                       "Segna come rivisti tutti i frame dell'intervallo, anche dove non hai "
+                                       "corretto nulla (i punti del modello vanno bene)")
+        for pair in ((self.mark_a, self.mark_b), (self.fill_a, self.fill_b)):
+            r = QHBoxLayout()
+            for w in pair:
+                r.addWidget(w)
+            sl.addLayout(r)
+        sl.addWidget(self.confirm_ab)
+        lay.addWidget(span)
+        self.set_ends(None, None)
+
         row3 = QHBoxLayout()
         self.undo = self._button("Annulla  [Ctrl+Z]", self.undo_requested, "")
         self.redo = self._button("Ripeti  [Ctrl+Y]", self.redo_requested, "")
         row3.addWidget(self.undo)
         row3.addWidget(self.redo)
         lay.addLayout(row3)
+        reviewed = QGroupBox("Frame rivisti")
+        rl = QVBoxLayout(reviewed)
+        nav = QHBoxLayout()
+        self.prev = self._button("◀ Precedente  [Ctrl+←]", None, "Salta al frame rivisto prima di questo")
+        self.prev.clicked.connect(lambda _=False: self.neighbor_requested.emit(-1))
+        self.next = self._button("Successivo ▶  [Ctrl+→]", None, "Salta al frame rivisto dopo questo")
+        self.next.clicked.connect(lambda _=False: self.neighbor_requested.emit(1))
+        nav.addWidget(self.prev)
+        nav.addWidget(self.next)
+        rl.addLayout(nav)
+        self.frames = QListWidget()
+        self.frames.setMaximumHeight(150)
+        self.frames.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.frames.itemClicked.connect(lambda it: self.frame_requested.emit(it.data(Qt.ItemDataRole.UserRole)))
+        self.confirm_pending = self._button("Conferma tutti i frame da confermare", self.confirm_pending_requested,
+                                            "Conferma in un colpo tutti i frame corretti dell'elenco")
+        rl.addWidget(self.confirm_pending)
+        rl.addWidget(self.frames)
+        lay.addWidget(reviewed)
         self.summary = QLabel("")
         self.summary.setWordWrap(True)
         lay.addWidget(self.summary)
         lay.addStretch(1)
         self.set_enabled(False)
 
+    def _pair(self, text: str, which: str, signal: Signal, tip: str) -> QPushButton:
+        b = self._button(text, None, tip)
+        b.clicked.connect(lambda _=False: signal.emit(which))
+        return b
+
+    def set_ends(self, a: int | None, b: int | None) -> None:
+        """Mostra gli estremi (numeri di frame da 1) e abilita «Tutti come…» solo con A e B."""
+        self._ab = (a, b)
+        self.ends.setText(f"A: {'frame ' + str(a) if a else '—'}   ·   B: {'frame ' + str(b) if b else '—'}")
+        for w in (self.fill_a, self.fill_b, self.confirm_ab):
+            w.setEnabled(bool(a and b) and self._on)
+
     @staticmethod
-    def _button(text: str, signal: Signal, tip: str) -> QPushButton:
+    def _button(text: str, signal: Signal | None, tip: str) -> QPushButton:
         b = QPushButton(text)
         b.setToolTip(tip)
         b.setFocusPolicy(Qt.FocusPolicy.NoFocus)             # le frecce restano per i frame
-        b.clicked.connect(lambda _=False: signal.emit())
+        if signal is not None:
+            b.clicked.connect(lambda _=False: signal.emit())
         return b
 
     # --- stato mostrato ----------------------------------------------------------------
     def set_enabled(self, on: bool) -> None:
+        self._on = on
         for w in (self.edit, self.confirm, self.restore_frame, self.restore_point, self.interpolate,
-                  self.occluded, self.undo, self.redo):
+                  self.mark_a, self.mark_b, self.confirm_pending,
+                  self.occluded, self.undo, self.redo, self.prev, self.next, self.frames):
             w.setEnabled(on)
+        self.set_ends(*self._ab)
         if not on:
             self.status.setText("Serve un'analisi: scegli l'atleta e premi Analizza.")
             self.set_editing(False)
@@ -129,6 +201,19 @@ class CorrectPanel(QWidget):
     def set_history(self, can_undo: bool, can_redo: bool) -> None:
         self.undo.setEnabled(can_undo)
         self.redo.setEnabled(can_redo)
+
+    def set_frames(self, rows: list[tuple[int, str, int]], current: int) -> None:
+        """Elenco dei frame con qualcosa di registrato: (frame, "confirmed"|"corrected"|"auto", n punti)."""
+        self.frames.clear()
+        names = {"confirmed": "confermato", "corrected": "da confermare", "auto": "rivisto"}
+        colors = {"confirmed": QColor(40, 150, 80), "corrected": QColor(220, 130, 20), "auto": QColor(120, 120, 120)}
+        for f, status, n in rows:
+            item = QListWidgetItem(f"Frame {f + 1} · {names[status]} · {n} {'punto' if n == 1 else 'punti'}")
+            item.setForeground(colors[status])
+            item.setData(Qt.ItemDataRole.UserRole, f)
+            self.frames.addItem(item)
+            if f == current:
+                self.frames.setCurrentItem(item)
 
     def set_summary(self, text: str) -> None:
         self.summary.setText(text)

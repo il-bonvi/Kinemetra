@@ -160,6 +160,30 @@ def test_interpolate_between_two_corrected_frames():
     assert c.redo() is not None and c.point(4, "l_ankle") == (16, 32)
 
 
+def test_hold_puts_same_point_on_every_frame_of_range():
+    pts = _points(8)
+    c = Corrections()
+    c.move(3, "l_ankle", (99, 99), (30, 90))                   # corretto a mano: viene sovrascritto
+    c.move(1, "l_ankle", (10, 20), (30, 90), occluded=True)
+    done = c.hold(1, 5, "l_ankle", (10, 20), pts, occluded=True, keep=1)
+    assert done == [2, 3, 4, 5]
+    assert all(c.point(f, "l_ankle") == (10, 20) for f in range(1, 6))
+    assert c.is_occluded(4, "l_ankle") and c.is_interpolated(4, "l_ankle")
+    assert c.point(6, "l_ankle") is None
+    assert {v.frame for v in c.variations()} == {1}              # i frame riempiti non contano
+    assert c.undo() == 2 and c.point(2, "l_ankle") is None and c.point(3, "l_ankle") == (99, 99)
+
+
+def test_confirm_range_is_one_undo_and_skips_confirmed():
+    c = Corrections()
+    c.move(2, "l_ankle", (1, 2), (3, 4))
+    c.confirm(3)
+    assert c.confirm_range(range(1, 6)) == [1, 2, 4, 5]
+    assert all(c.status(f) == CONFIRMED for f in range(1, 6))
+    assert c.undo() == 1
+    assert c.status(1) == AUTO and c.status(2) == CORRECTED and c.status(3) == CONFIRMED
+
+
 def test_interpolate_needs_two_corrected_frames():
     c = Corrections()
     c.move(1, "l_ankle", (10, 20), (30, 90))

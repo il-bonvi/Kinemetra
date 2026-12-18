@@ -7,6 +7,7 @@ from PySide6.QtGui import QColor, QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import QWidget
 
 _IN, _OUT, _KEY = QColor(60, 190, 110), QColor(240, 150, 50), QColor(220, 90, 220)
+_CONFIRMED, _PENDING = QColor(80, 200, 120), QColor(255, 170, 40)   # frame rivisti (scheda Correggi)
 
 
 class Timeline(QWidget):
@@ -22,12 +23,20 @@ class Timeline(QWidget):
         self._out: int | None = None
         self._segments: list[tuple[int, int]] = []
         self._keys: list[int] = []
+        self._confirmed: list[int] = []
+        self._pending: list[int] = []
 
     def set_length(self, n: int) -> None:
         self._n, self._pos = n, 0
         self._in = self._out = None
         self._segments = []
         self._keys = []
+        self._confirmed, self._pending = [], []
+        self.update()
+
+    def set_reviewed(self, confirmed: list[int], pending: list[int]) -> None:
+        """Frame confermati (verde) e corretti ma da confermare (arancione), come tacche in alto."""
+        self._confirmed, self._pending = list(confirmed), list(pending)
         self.update()
 
     def set_keys(self, keys: list[int]) -> None:
@@ -77,6 +86,9 @@ class Timeline(QWidget):
             c.setAlpha(70)
             p.fillRect(QRectF(self._x(self._in), t.top(), self._x(self._out + 1) - self._x(self._in),
                               t.height()), c)
+        for frames, color in ((self._pending, _PENDING), (self._confirmed, _CONFIRMED)):
+            for f in frames:                              # tacca larga almeno 2 pixel, anche con molti frame
+                p.fillRect(QRectF(self._x(f), t.top() + 1, max(2.0, self._x(f + 1) - self._x(f)), 7), color)
         p.setPen(QPen(_KEY, 2))
         p.setBrush(_KEY)
         for k in self._keys:  # punti chiave del confronto

@@ -22,6 +22,7 @@ _BADGE = {AUTO: ("Non rivisto", QColor(150, 150, 150)), CORRECTED: ("Corretto, d
 class CorrectController(QObject):
     message = Signal(str)
     seek_requested = Signal(int)
+    reviewed_changed = Signal(object, object)   # frame confermati, frame da confermare (per la timeline)
 
     def __init__(self, view: VideoView, panel: CorrectPanel, analysis: AnalysisController, parent=None) -> None:
         super().__init__(parent)
@@ -30,6 +31,7 @@ class CorrectController(QObject):
         self._video = None
         self._index = 0
         self._name = ""                                   # punto scelto
+        self._ends: dict[str, int] = {}                   # estremi A e B dell'intervallo
         view.editor.moved.connect(self._on_moved)
         view.editor.selected.connect(self._on_selected)
         p = panel
@@ -39,8 +41,14 @@ class CorrectController(QObject):
         p.restore_point_requested.connect(self.restore_point)
         p.occluded_toggled.connect(self.set_occluded)
         p.interpolate_requested.connect(self.interpolate_prev)
+        p.mark_requested.connect(self.mark)
+        p.confirm_range_requested.connect(self.confirm_range)
+        p.confirm_pending_requested.connect(self.confirm_pending)
+        p.fill_requested.connect(self.fill_from)
         p.undo_requested.connect(self.undo)
         p.redo_requested.connect(self.redo)
+        p.neighbor_requested.connect(self.goto_neighbor)
+        p.frame_requested.connect(self.seek_requested)
         analysis.result_changed.connect(self._sync)
 
     # --- stato -------------------------------------------------------------------------
@@ -52,9 +60,11 @@ class CorrectController(QObject):
             self.panel.set_enabled(False)
             self.view.editor.set_enabled(False)
             self.view.editor.set_marks({}, None)
+            self.reviewed_changed.emit([], [])
             return
         if video != self._video or self.corr is None:
-            self._video, self._name = video, ""
+            self._video, self._name, self._ends = video, "", {}
+            self._show_ends()
             try:
                 self.corr = load_corrections(video) or Corrections(a.meta.model)
             except ValueError as exc:
@@ -95,7 +105,10 @@ class CorrectController(QObject):
                  for n, f in pts.items()}
         self.view.editor.set_marks(marks, _BADGE[status])
         self.panel.set_history(c.can_undo(), c.can_redo())
-        n_conf, n_pend = len(c.frames(CONFIRMED)), len(c.frames(CORRECTED))
+        conf, pend = c.frames(CONFIRMED), c.frames(CORRECTED)
+        self.reviewed_changed.emit(conf, pend)
+        self.panel.set_frames([(f, c.status(f), len(c.points_at(f))) for f in c.frames()], i)
+        n_conf, n_pend = len(conf), len(pend)
         self.panel.set_summary(f"Frame confermati: {n_conf} · corretti da confermare: {n_pend}. "
                                "Le correzioni si salvano da sole accanto al video (.corr.json).")
 
@@ -170,6 +183,69 @@ class CorrectController(QObject):
         raw = load_cache(self._video)[0]
         done = c.interpolate(prev[-1], i, name, raw)
         self._commit(f"{point_label(name)}: interpolati {len(done)} frame ({prev[-1] + 1}–{i + 1}).")
+
+    def mark(self, which: str) -> None:
+        """Segna il frame corrente come estremo A o B dell'intervallo."""
+        if self.corr is None:
+            return
+        self._ends[which] = self._index
+        self._show_ends()
+        self.message.emit(f"{which}: frame {self._index + 1}.")
+
+    def confirm_range(self) -> None:
+        """Conferma tutti i frame da A a B (compresi): vale anche dove non hai corretto nulla."""
+        a, b = self._ends.get("A"), self._ends.get("B")
+        if self.corr is None or a is None or b is None:
+            self.message.emit("Segna prima A e B.")
+            return
+        first, last = min(a, b), max(a, b)
+        done = self.corr.confirm_range(range(first, last + 1))
+        self._commit(f"Confermati {len(done)} frame ({first + 1}–{last + 1}).", points_changed=False)
+
+    def confirm_pending(self) -> None:
+        """Conferma tutti i frame corretti ma non ancora confermati."""
+        if self.corr is None:
+            return
+        done = self.corr.confirm_range(self.corr.frames(CORRECTED))
+        self._commit(f"Confermati {len(done)} frame.", points_changed=False)
+
+    def _show_ends(self) -> None:
+        a, b = self._ends.get("A"), self._ends.get("B")
+        self.panel.set_ends(None if a is None else a + 1, None if b is None else b + 1)
+
+    def fill_from(self, which: str) -> None:
+        """Tutti i frame tra A e B (compresi) avranno il punto scelto dov'è nel frame `which`."""
+        c, name = self.corr, self._name
+        if c is None:
+            return
+        if not name:
+            self.message.emit("Scegli prima il punto: clicca sul video.")
+            return
+        a, b = self._ends.get("A"), self._ends.get("B")
+        if a is None or b is None:
+            self.message.emit("Segna prima A e B (frame corrente: pulsanti Segna A / Segna B).")
+            return
+        src = a if which == "A" else b
+        first, last = min(a, b), max(a, b)
+        xy = self.analysis.analysis.proc.points[src, INDEX[name], :2]
+        if not np.all(np.isfinite(xy)):
+            self.message.emit("In quel frame il punto non è stato trovato: spostalo prima a mano.")
+            return
+        raw = load_cache(self._video)[0]
+        done = c.hold(first, last, name, (float(xy[0]), float(xy[1])), raw,
+                      occluded=c.is_occluded(src, name), keep=src)
+        self._commit(f"{point_label(name)}: come nel frame {src + 1}, per i frame {first + 1}–{last + 1}.")
+
+    def goto_neighbor(self, direction: int) -> None:
+        """Salta al frame rivisto (con correzioni o conferma) precedente (-1) o successivo (+1)."""
+        if self.corr is None:
+            return
+        frames = self.corr.frames()
+        target = [f for f in frames if f < self._index][-1:] if direction < 0 else [f for f in frames if f > self._index][:1]
+        if target:
+            self.seek_requested.emit(target[0])
+        else:
+            self.message.emit("Nessun altro frame rivisto in quella direzione.")
 
     def undo(self) -> None:
         self._history(self.corr.undo() if self.corr else None, "Annullato.")

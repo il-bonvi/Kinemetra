@@ -27,6 +27,39 @@ def _pts(win, frame):  # noqa: F811
 
 
 @needs_ffmpeg
+def test_fill_interval_from_a_or_b(win, clip):  # noqa: F811
+    cr = _analyzed(win, clip)
+    cr.on_frame(10)
+    win.view.editor.moved.emit("l_ankle", 76.0, 106.0)          # B: punto corretto
+    cr.mark("B")
+    cr.on_frame(4)
+    cr.fill_from("A")                                           # A non segnato: avvisa
+    assert cr.corr.point(5, "l_ankle") is None
+    cr.mark("A")
+    assert win.correct_panel.fill_a.isEnabled() and win.correct_panel.fill_b.isEnabled()
+    cr.fill_from("B")                                           # tutti come in B
+    assert all(cr.corr.point(f, "l_ankle") == pytest.approx((76.0, 106.0), abs=0.01) for f in range(4, 11))
+    cr.undo()
+    assert cr.corr.point(7, "l_ankle") is None and cr.corr.point(10, "l_ankle") is not None
+
+
+@needs_ffmpeg
+def test_confirm_range_and_pending(win, clip):  # noqa: F811
+    cr = _analyzed(win, clip)
+    cr.on_frame(2)
+    win.view.editor.moved.emit("l_ankle", 70.0, 98.0)
+    cr.mark("A")
+    cr.on_frame(8)
+    cr.mark("B")
+    cr.confirm_range()
+    assert [cr.corr.status(f) for f in (1, 2, 5, 8, 9)] == ["auto", "confirmed", "confirmed", "confirmed", "auto"]
+    cr.on_frame(12)
+    win.view.editor.moved.emit("l_ankle", 71.0, 99.0)
+    cr.confirm_pending()
+    assert cr.corr.status(12) == "confirmed" and not cr.corr.frames("corrected")
+
+
+@needs_ffmpeg
 def test_move_confirm_restore_and_persist(win, clip):  # noqa: F811
     cr = _analyzed(win, clip)
     cr.on_frame(10)
@@ -97,3 +130,59 @@ def test_editing_follows_the_tab_and_needs_an_analysis(win, clip):  # noqa: F811
     assert win.view.editor.enabled and win.correct_panel.edit.isChecked()
     win.tabs.setCurrentIndex(0)
     assert not win.view.editor.enabled
+
+
+@needs_ffmpeg
+def test_reviewed_frames_list_timeline_and_navigation(win, clip):  # noqa: F811
+    cr = _analyzed(win, clip)
+    got = []
+    cr.reviewed_changed.connect(lambda conf, pend: got.append((list(conf), list(pend))))
+    seen = []
+    cr.seek_requested.connect(seen.append)
+    for f in (4, 10, 20):
+        cr.on_frame(f)
+        win.view.editor.moved.emit("l_ankle", 70.0 + f, 98.0)
+    cr.on_frame(10)
+    cr.confirm_toggle()
+    assert got[-1] == ([10], [4, 20])                                  # verde: 10; arancione: 4 e 20
+    assert win.timeline._confirmed == [10] and win.timeline._pending == [4, 20]
+    assert not win.timeline.grab().isNull()                            # le tacche si disegnano
+
+    lst = win.correct_panel.frames
+    assert [lst.item(i).text() for i in range(lst.count())] == [
+        "Frame 5 · da confermare · 1 punto", "Frame 11 · confermato · 1 punto",
+        "Frame 21 · da confermare · 1 punto"]
+    assert lst.currentItem().text().startswith("Frame 11")             # evidenzia il frame corrente
+    lst.itemClicked.emit(lst.item(2))
+    assert seen[-1] == 20
+
+    assert cr._index == 20                                             # il clic ha portato il player al frame 21
+    cr.goto_neighbor(-1)
+    assert seen[-1] == 10
+    cr.goto_neighbor(-1)
+    assert seen[-1] == 4
+    cr.goto_neighbor(1)
+    assert seen[-1] == 10
+    cr.goto_neighbor(1)
+    assert seen[-1] == 20
+    msgs = []
+    cr.message.connect(msgs.append)
+    cr.goto_neighbor(1)                                                # dopo l'ultimo: avvisa
+    assert msgs and "Nessun altro" in msgs[-1]
+
+
+def test_timeline_reset_clears_review_marks():
+    import os
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication
+
+    from kinemetra.ui.timeline import Timeline
+
+    QApplication.instance() or QApplication([])
+    t = Timeline()
+    t.resize(600, 54)
+    t.set_length(1000)
+    t.set_reviewed([1, 2, 3], [500])
+    assert not t.grab().isNull()
+    t.set_length(50)                                                   # altro video
+    assert t._confirmed == [] and t._pending == []
