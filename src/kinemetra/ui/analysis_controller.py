@@ -13,7 +13,7 @@ from kinemetra import workflow as wf
 from kinemetra.angles import load_preset
 from kinemetra.device import label as device_label
 from kinemetra.ingest.probe import VideoInfo
-from kinemetra.pose.skeleton import NAMES
+from kinemetra.ui import analysis_labels as labels
 from kinemetra.ui.analysis_panel import AnalysisPanel
 from kinemetra.ui.angle_overlay import AngleLabel
 from kinemetra.ui.graph import AngleGraph
@@ -169,6 +169,16 @@ class AnalysisController(QObject):
         self.recompute()
         self.message.emit(f"{text} Modello: {a.meta.model}.")
 
+    def refresh_points(self) -> None:
+        """Rilegge punti e correzioni salvati e ricalcola tutto (dopo una correzione manuale)."""
+        if self.video is None or self.info is None or self.analysis is None:
+            return
+        p = self.panel.params()
+        self.analysis = wf.load_analysis(self.video, (self.info.width, self.info.height),
+                                         cutoff_hz=p["cutoff"], filter_on=p["filter_on"])
+        self._used = (p["cutoff"], p["filter_on"])
+        self.recompute()
+
     def recompute(self) -> None:
         """Ricalcola gli angoli con le opzioni del pannello (istantaneo)."""
         if self.analysis is None:
@@ -225,27 +235,11 @@ class AnalysisController(QObject):
         near = self.analysis.proc.side if self.analysis is not None else None
         st = self.style_source().at_frame(i, near)
         if st.point_mode == "angle" and self.result is not None:
-            st = replace(st, vertex_colors=self._vertex_colors(st))
+            st = replace(st, vertex_colors=labels.vertex_colors(self, st))
         return st
 
     def angle_colors(self, st: OverlayStyle) -> dict[str, str]:
-        """Colore di ogni angolo: quello scelto nella scheda Aspetto, altrimenti quello automatico."""
-        base = self.graph.colors(list(self.result.values))
-        base.update({k: c for k, c in st.angle_colors if k in base})
-        return base
-
-    def _vertex_colors(self, st: OverlayStyle) -> tuple:
-        """Punto (vertice) -> colore dell'angolo spuntato che vi e' centrato."""
-        colors, visible, out, mirror = self.angle_colors(st), self.panel.visible_keys(), {}, {}
-        for key, (kind, idx, _ext) in self.result.anchors.items():
-            if key in visible and kind in ("joint", "lines"):
-                name = NAMES[idx[1] if kind == "joint" else idx[0]]
-                out.setdefault(name, colors[key])
-                if name[:2] in ("l_", "r_"):               # l'altro lato prende lo stesso colore
-                    mirror.setdefault(("r_" if name[0] == "l" else "l_") + name[2:], colors[key])
-        for name, c in mirror.items():
-            out.setdefault(name, c)
-        return tuple(out.items())
+        return labels.angle_colors(self, st)
 
     def _draw_overlay(self) -> None:
         a = self.analysis
@@ -266,30 +260,7 @@ class AnalysisController(QObject):
         return self.labels_at(self._index)
 
     def labels_at(self, i: int) -> list[AngleLabel]:
-        """Angoli spuntati nella tabella al frame `i`, senza quelli che usano punti nascosti
-        (per parte o per lato) se lo stile lo chiede."""
-        r, a = self.result, self.analysis
-        if r is None or a is None or i >= a.n_frames:
-            return []
-        st = self.style_at(i)
-        colors, visible = self.angle_colors(st), self.panel.visible_keys()
-        out = []
-        for key, (kind, idx, ext) in r.anchors.items():
-            v = r.values[key][i]
-            xy = a.proc.points[i, list(idx), :2]
-            if key not in visible or key in st.hidden_angles or not np.isfinite(v) or not np.isfinite(xy).all():
-                continue
-            names = [NAMES[j] for j in idx]
-            if any(st.hides_side(n) for n in names):
-                continue
-            if st.angles_follow_parts and st.angle_hidden(kind, names):
-                continue
-            unsure = bool(r.unreliable[key][i]) and st.uncertain != "normal"
-            if st.far_look != "auto" and any(st.is_far(NAMES[j]) for j in idx):
-                unsure = False                           # lato lontano: vale la scelta, non l'incertezza
-            out.append(AngleLabel(kind, tuple(map(tuple, xy.tolist())), f"{v:.0f}°", colors[key], unsure, ext,
-                                  float(v) if r.internal else None))
-        return out
+        return labels.labels_at(self, i)
 
     def export_overlay(self):
         """Dati per il video annotato (scheletro e angoli), o None senza analisi."""

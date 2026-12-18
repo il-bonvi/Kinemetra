@@ -10,14 +10,14 @@ Radice: `STATO.md`, `README.md`, `pyproject.toml` (entry point `kinemetra`), `.g
 - `pose/`: `base.py` `PoseBackend` · `rtmpose.py` backend rtmlib Halpe26 · `run.py` `estimate_video` · `skeleton.py` scheletro 19 punti · `debug.py` video di controllo · `mediapipe.py` segnaposto
 - `barbell/`: `base.py` `ObjectBackend` · `hough.py` rilevatore provvisorio · `run.py` rilevamento video · `store.py` cache · `scale.py` scala mm · `trajectory.py` traiettoria · `metrics.py` metriche, CSV
 - `io/cache.py`: cache `.npz` + `.json` v1
-- `corrections/`: `store.py` `Corrections` (spostamenti, conferma frame, annulla/ripeti, variazioni) · `persist.py` `<video>.corr.json`
+- `corrections/`: `store.py` `Corrections` (spostamenti, «nascosto», interpolazione, conferma frame, annulla/ripeti, variazioni) · `persist.py` `<video>.corr.json`
 - `processing/`: `pipeline.py` `process` · `gaps.py` buchi · `filters.py` Butterworth · `sides.py` lato vicino
 - `angles/`: `compute.py` `compute_angles` · `geometry.py` geometria, segni · `preset.py` caricamento preset
 - `presets/`: squat, deadlift, lunge, power_clean, olympic (`*.yaml`); `__init__.py` segnaposto
 - `export/annotated.py`: video annotato (Qt + ffmpeg)
 
 ### `ui/` 
-- Finestra e riproduzione: `app.py` avvio, tema · `main_window.py` finestra, flusso · `menus.py` menu, scorciatoie · `player.py` · `prefetch.py` frame in thread · `video_view.py` · `timeline.py` · `transport.py` · `speeds.py`, `speed_combo.py` velocità scelte/scritte, uguali in app ed export · `segments.py` modello tagli · `segment_panel.py` elenco tagli · `timecode.py` · `scroll.py` · `workers.py`, `jobs.py` thread · `errors.py` log errori · `wheel_guard.py` rotella
+- Finestra e riproduzione: `app.py` avvio, tema · `main_window.py` finestra, flusso · `menus.py` menu, scorciatoie · `player.py` · `prefetch.py` frame in thread · `video_view.py` video, overlay, zoom/pan · `zoom.py` geometria dello zoom · `point_edit.py` trascinamento dei punti · `correct_panel.py` scheda Correggi · `correct_controller.py` correzioni ↔ vista e analisi · `analysis_labels.py` etichette e colori degli angoli · `timeline.py` · `transport.py` · `speeds.py`, `speed_combo.py` velocità scelte/scritte, uguali in app ed export · `segments.py` modello tagli · `segment_panel.py` elenco tagli · `timecode.py` · `scroll.py` · `workers.py`, `jobs.py` thread · `errors.py` log errori · `wheel_guard.py` rotella
 - Analisi: `analysis_panel.py` scheda · `analysis_controller.py` flusso · `graph.py` grafico angoli · `angle_overlay.py` archi sul video · `angles_box.py` gruppo Angoli
 - Bilanciere: `bar_panel.py` scheda · `bar_controller.py` flusso · `bar_graph.py` grafico h, v
 - Confronto: `compare_window.py` finestra · `lift_pane.py` pannello alzata · `compare_plot.py` · `compare_table.py`

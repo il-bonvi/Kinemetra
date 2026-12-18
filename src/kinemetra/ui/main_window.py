@@ -17,6 +17,8 @@ from kinemetra.ui.appearance_panel import AppearancePanel
 from kinemetra.ui.bar_controller import BarController
 from kinemetra.ui.bar_graph import BarGraph
 from kinemetra.ui.bar_panel import BarPanel
+from kinemetra.ui.correct_controller import CorrectController
+from kinemetra.ui.correct_panel import CorrectPanel
 from kinemetra.ui.graph import AngleGraph
 from kinemetra.ui.jobs import JobMixin
 from kinemetra.ui.menus import build_menus
@@ -50,12 +52,13 @@ class MainWindow(JobMixin, QMainWindow):
         self.transport, self.panel = TransportBar(), SegmentPanel()
         self.graph, self.analysis_panel = AngleGraph(), AnalysisPanel()
         self.graph.hide()
+        self.correct_panel = CorrectPanel()
         self.bar_graph, self.bar_panel = BarGraph(), BarPanel()
         self.bar_graph.hide()
         tabs = QTabWidget()
         self.appearance = AppearancePanel()
         for widget, title in ((self.panel, "Tagli"), (self.analysis_panel, "Analisi"),
-                              (self.bar_panel, "Bilanciere")):
+                              (self.correct_panel, "Correggi"), (self.bar_panel, "Bilanciere")):
             tabs.addTab(scrollable(widget), title)       # schede alte: scorrono, non allungano la finestra
         tabs.addTab(self.appearance, "Aspetto")          # scorre da sé, con «Esporta» fisso in basso
         self.appearance.export_requested.connect(self.export_annotated)
@@ -84,12 +87,17 @@ class MainWindow(JobMixin, QMainWindow):
         self.analysis.seek_requested.connect(lambda i: (self.player.pause(), self.player.seek(i)))
         self.analysis.style_source = self.appearance.style
         link.connect_appearance(self)
+        self.correct = CorrectController(self.view, self.correct_panel, self.analysis, self)
+        self.correct.message.connect(self.statusBar().showMessage)
+        self.correct.seek_requested.connect(lambda i: (self.player.pause(), self.player.seek(i)))
         self.bar = BarController(self.view, self.bar_graph, self.bar_panel, self._run, self)
         self.bar.message.connect(self.statusBar().showMessage)
         self.bar.seek_requested.connect(lambda i: (self.player.pause(), self.player.seek(i)))
         self.bar.state_changed.connect(self._update_graphs)
         self.analysis.result_changed.connect(self._update_graphs)
         tabs.currentChanged.connect(lambda _i: self._update_graphs())
+        tabs.currentChanged.connect(                      # nella scheda Correggi i punti si trascinano
+            lambda _i: self.correct.set_editing(self.current_panel() is self.correct_panel))
         build_menus(self)
         self._connect()
         self.statusBar().showMessage("Apri un video (Ctrl+O) o trascinalo qui.")
@@ -173,6 +181,7 @@ class MainWindow(JobMixin, QMainWindow):
         p = self.player
         self.transport.set_time(f"frame {i + 1}/{p.n_frames}   {format_time(i, p.fps)}")
         self.analysis.on_frame(i, frame)
+        self.correct.on_frame(i)
         self.bar.on_frame(i, frame)
 
     def _update_graphs(self) -> None:

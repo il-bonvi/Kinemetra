@@ -9,6 +9,8 @@ from kinemetra.ui.speed_combo import SpeedCombo
 from kinemetra.ui.speeds import DEFAULT as SPEEDS  # noqa: F401  (le velocita' predefinite)
 
 VIEWS = [("Video", "video"), ("Solo scheletro", "black"), ("Affiancati", "side")]
+REPEAT_DELAY_MS = 350      # pausa prima che il pulsante tenuto premuto cominci a ripetere
+REPEAT_EVERY_MS = 40       # poi un passo ogni 40 ms (circa 25 al secondo)
 
 
 class TransportBar(QWidget):
@@ -26,11 +28,15 @@ class TransportBar(QWidget):
         self._play = self._button(None, "▶", "Riproduci / pausa (Spazio)", self.play_toggled.emit, 52)
         buttons = [
             self._button(None, "⏮", "Primo frame (Home)", self.to_start.emit),
-            self._button(None, "−10", "10 frame indietro (Maiusc+←)", lambda: self.step.emit(-10)),
-            self._button(None, "−1", "Un frame indietro (←)", lambda: self.step.emit(-1)),
+            self._button(None, "−10", "10 frame indietro (Maiusc+←) · tieni premuto per ripetere",
+                         lambda: self.step.emit(-10), repeat=True),
+            self._button(None, "−1", "Un frame indietro (←) · tieni premuto per ripetere",
+                         lambda: self.step.emit(-1), repeat=True),
             self._play,
-            self._button(None, "+1", "Un frame avanti (→)", lambda: self.step.emit(1)),
-            self._button(None, "+10", "10 frame avanti (Maiusc+→)", lambda: self.step.emit(10)),
+            self._button(None, "+1", "Un frame avanti (→) · tieni premuto per ripetere",
+                         lambda: self.step.emit(1), repeat=True),
+            self._button(None, "+10", "10 frame avanti (Maiusc+→) · tieni premuto per ripetere",
+                         lambda: self.step.emit(10), repeat=True),
             self._button(None, "⏭", "Ultimo frame (Fine)", self.to_end.emit),
         ]
         for b in buttons:
@@ -51,11 +57,15 @@ class TransportBar(QWidget):
         lay.addWidget(self._time)
 
     @staticmethod
-    def _button(lay, text, tip, fn, width=44) -> QPushButton:
+    def _button(lay, text, tip, fn, width=44, repeat=False) -> QPushButton:
         b = QPushButton(text)
         b.setToolTip(tip)
         b.setFixedWidth(width)
         b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        if repeat:                                   # tenuto premuto, ripete il passo
+            b.setAutoRepeat(True)
+            b.setAutoRepeatDelay(REPEAT_DELAY_MS)
+            b.setAutoRepeatInterval(REPEAT_EVERY_MS)
         b.clicked.connect(lambda _=False: fn())
         if lay is not None:
             lay.addWidget(b)

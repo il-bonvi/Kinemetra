@@ -125,3 +125,82 @@ def test_load_analysis_uses_corrections(tmp_path):
     i = INDEX["l_ankle"]
     assert tuple(fixed.proc.points[3, i, :2]) == (40, 95)
     assert tuple(base.proc.points[3, i, :2]) == (30, 90)
+
+
+def test_occluded_flag_is_kept_and_saved(tmp_path):
+    c = Corrections()
+    c.move(1, "l_ankle", (33, 88), (30, 90), occluded=True)
+    assert c.is_occluded(1, "l_ankle") and not c.is_interpolated(1, "l_ankle")
+    c.move(1, "l_ankle", (34, 88), (0, 0))                     # occluded=None: il segno resta
+    assert c.is_occluded(1, "l_ankle")
+    c.move(1, "l_ankle", (34, 88), (0, 0), occluded=False)
+    assert not c.is_occluded(1, "l_ankle")
+    c.move(2, "l_toe", (5, 5), (4, 4), occluded=True)
+    video = tmp_path / "v.kinemetra.mp4"
+    save_corrections(video, c)
+    c2 = load_corrections(video)
+    assert c2.is_occluded(2, "l_toe") and not c2.is_occluded(1, "l_ankle")
+
+
+def test_interpolate_between_two_corrected_frames():
+    pts = _points(8)
+    c = Corrections()
+    c.move(1, "l_ankle", (10, 20), (30, 90), occluded=True)
+    c.move(5, "l_ankle", (18, 36), (30, 90), occluded=True)
+    c.move(3, "l_ankle", (99, 99), (30, 90))                   # già posizionato a mano: non si tocca
+    assert c.interpolate(1, 5, "l_ankle", pts) == [2, 4]
+    assert c.point(2, "l_ankle") == (12, 24) and c.point(4, "l_ankle") == (16, 32)
+    assert c.point(3, "l_ankle") == (99, 99)
+    assert c.is_interpolated(2, "l_ankle") and c.is_occluded(2, "l_ankle")
+    assert c.status(2) == CORRECTED                            # da confermare prima di addestrare
+    assert {v.frame for v in c.variations()} == {1, 3, 5}      # le interpolazioni non contano
+    assert tuple(c.apply(pts)[2, INDEX["l_ankle"], :2]) == (12, 24)
+    assert c.undo() == 2 and c.point(2, "l_ankle") is None and c.point(4, "l_ankle") is None
+    assert c.point(3, "l_ankle") == (99, 99)                   # un solo annulla per tutta l'interpolazione
+    assert c.redo() is not None and c.point(4, "l_ankle") == (16, 32)
+
+
+def test_interpolate_needs_two_corrected_frames():
+    c = Corrections()
+    c.move(1, "l_ankle", (10, 20), (30, 90))
+    with pytest.raises(ValueError):
+        c.interpolate(1, 5, "l_ankle", _points(8))
+    assert c.interpolate(1, 2, "l_ankle", _points(8)) == []    # nessun frame in mezzo
+
+
+def test_loads_old_file_without_flags(tmp_path):
+    video = tmp_path / "v.kinemetra.mp4"
+    corrections_path(video).write_text(
+        '{"version": 1, "model": "m", "frames": {"3": {"reviewed": false, "points": '
+        '{"l_ankle": [1.0, 2.0, 0.0, 0.0]}}}}', encoding="utf-8")
+    c = load_corrections(video)
+    assert c.point(3, "l_ankle") == (1.0, 2.0) and not c.is_occluded(3, "l_ankle")
+
+
+def test_stamp_and_points_at():
+    pts = _points(4).copy()
+    bad = np.ones((4, N_POINTS), dtype=bool)
+    c = Corrections()
+    c.move(1, "l_hip", (60, 50), (50, 50), occluded=True)
+    assert c.points_at(1) == {"l_hip": 1} and c.points_at(2) == {}
+    c.stamp(pts, bad)
+    assert tuple(pts[1, INDEX["l_hip"], :2]) == (60, 50) and not bad[1, INDEX["l_hip"]] and bad[2, INDEX["l_hip"]]
+    assert tuple(pts[1, INDEX["hip_center"], :2]) == (55, 50)
+
+
+def test_load_analysis_keeps_corrected_point_exact_after_filter(tmp_path):
+    from kinemetra import workflow as wf
+
+    video = tmp_path / "v.kinemetra.mp4"
+    n = 60
+    pts = _points(n)
+    pts[:, INDEX["l_ankle"]] = (30, 90, 0.9)
+    boxes = np.tile(np.array([10, 10, 90, 110], dtype=np.float32), (n, 1))
+    save_cache(video, pts, Track(boxes, np.ones(n, dtype=np.int8), 0),
+               CacheMeta(fps=25.0, fps_fraction="25/1", n_frames=n, model="fake"))
+    c = Corrections("fake")
+    c.move(30, "l_ankle", (40, 95), (30, 90))
+    save_corrections(video, c)
+    a = wf.load_analysis(video, (100, 120), filter_on=True, cutoff_hz=3.0)
+    assert tuple(a.proc.points[30, INDEX["l_ankle"], :2]) == (40, 95)     # esatto, nonostante il filtro
+    assert 30.5 < a.proc.points[29, INDEX["l_ankle"], 0] < 40           # i vicini sono ammorbiditi dal filtro

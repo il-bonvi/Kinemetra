@@ -126,6 +126,8 @@ def load_analysis(video: str | Path, frame_size: tuple[int, int], *, cutoff_hz: 
         raw = corr.apply(raw)
     proc = process(raw, meta.fps, cutoff_hz=cutoff_hz, filter_on=filter_on,
                    frame_size=frame_size, track=track)
+    if corr is not None:
+        corr.stamp(proc.points, proc.unreliable)     # i punti corretti restano dove li hai messi
     return Analysis(proc, track, meta)
 
 

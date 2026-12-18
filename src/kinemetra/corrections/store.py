@@ -7,6 +7,10 @@ Stato di un frame:
 - `auto`       nessuna correzione e non rivisto (punti del modello, mai guardati)
 - `corrected`  ci sono punti spostati, ma il frame non è ancora confermato
 - `confirmed`  l'hai rivisto per intero (con o senza correzioni): solo questi servono per addestrare
+
+Ogni punto corretto ha dei segni: `occluded` (nascosto, posizionato a stima: nell'addestramento
+vale «non visibile») e `interpolated` (calcolato tra due frame corretti, non posizionato a mano).
+Le interpolazioni non contano nelle variazioni rispetto al modello.
 """
 
 from __future__ import annotations
@@ -19,7 +23,8 @@ import numpy as np
 from kinemetra.pose.skeleton import INDEX, MEASURED, add_derived
 
 AUTO, CORRECTED, CONFIRMED = "auto", "corrected", "confirmed"
-Record = dict  # {"reviewed": bool, "points": {nome: [x, y, x_originale, y_originale]}}
+OCCLUDED, INTERPOLATED = 1, 2   # segni di un punto corretto (bit)
+Record = dict  # {"reviewed": bool, "points": {nome: [x, y, x_originale, y_originale, segni]}}
 
 
 @dataclass(frozen=True)
@@ -41,6 +46,7 @@ class _Edit:
     frame: int
     before: Record | None
     after: Record | None
+    group: int = 0          # modifiche dello stesso gruppo si annullano insieme (es. interpolazione)
 
 
 class Corrections:
@@ -49,6 +55,7 @@ class Corrections:
         self._frames: dict[int, Record] = {}
         self._undo: list[_Edit] = []
         self._redo: list[_Edit] = []
+        self._group = 0
 
     # --- lettura -----------------------------------------------------------------------
     def status(self, frame: int) -> str:
@@ -68,14 +75,21 @@ class Corrections:
         p = self._frames.get(frame, {}).get("points", {}).get(name)
         return None if p is None else (p[0], p[1])
 
+    def is_occluded(self, frame: int, name: str) -> bool:
+        return self._flags(frame, name) & OCCLUDED != 0
+
+    def is_interpolated(self, frame: int, name: str) -> bool:
+        return self._flags(frame, name) & INTERPOLATED != 0
+
     def is_empty(self) -> bool:
         return not self._frames
 
     # --- modifica ----------------------------------------------------------------------
     def move(self, frame: int, name: str, xy: tuple[float, float],
-             original_xy: tuple[float, float]) -> None:
-        """Sposta un punto. `original_xy` è dove l'aveva messo il modello (resta quello della
-        prima correzione se il punto viene spostato più volte)."""
+             original_xy: tuple[float, float], *, occluded: bool | None = None) -> None:
+        """Sposta un punto a mano. `original_xy` è dove l'aveva messo il modello (resta quello
+        della prima correzione se il punto viene spostato più volte). `occluded`: il punto è
+        nascosto e lo metti a stima (None = lascia il segno che aveva)."""
         _check(frame, name)
         x, y = float(xy[0]), float(xy[1])
         if not (np.isfinite(x) and np.isfinite(y)):
@@ -83,8 +97,39 @@ class Corrections:
         new = self._copy(frame)
         old = new["points"].get(name)
         ox, oy = (old[2], old[3]) if old else (float(original_xy[0]), float(original_xy[1]))
-        new["points"][name] = [x, y, ox, oy]
+        occ = bool(old[4] & OCCLUDED) if old and occluded is None else bool(occluded)
+        new["points"][name] = [x, y, ox, oy, OCCLUDED if occ else 0]     # a mano: non interpolato
         self._set(frame, new)
+
+    def interpolate(self, first: int, last: int, name: str, originals: np.ndarray) -> list[int]:
+        """Riempie i frame tra due frame già corretti con una retta (un solo annulla).
+
+        Non tocca i frame dove hai già posizionato il punto a mano. `originals` sono i punti del
+        modello (frame, punto, 3), per ricordare l'originale. Restituisce i frame riempiti."""
+        _check(first, name)
+        if last - first < 2:
+            return []
+        a, b = self._frames.get(first, {}).get("points", {}).get(name), \
+            self._frames.get(last, {}).get("points", {}).get(name)
+        if a is None or b is None:
+            raise ValueError("Servono due frame già corretti per questo punto.")
+        flag = INTERPOLATED | (OCCLUDED if a[4] & b[4] & OCCLUDED else 0)
+        self._group += 1
+        done = []
+        for f in range(first + 1, last):
+            cur = self._frames.get(f, {}).get("points", {}).get(name)
+            if cur is not None and not cur[4] & INTERPOLATED:
+                continue
+            t = (f - first) / (last - first)
+            x, y = a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])
+            ox, oy = (float(v) for v in originals[f, INDEX[name], :2]) if f < len(originals) else (x, y)
+            if not (np.isfinite(ox) and np.isfinite(oy)):
+                ox, oy = x, y
+            new = self._copy(f)
+            new["points"][name] = [x, y, ox, oy, flag]
+            self._set(f, new, keep_group=True)
+            done.append(f)
+        return done
 
     def restore(self, frame: int, name: str) -> None:
         """Torna al valore del modello per un punto."""
@@ -131,15 +176,33 @@ class Corrections:
         for frame, rec in self._frames.items():
             if frame >= len(out) or not rec["points"]:
                 continue
-            for name, (x, y, *_orig) in rec["points"].items():
+            for name, (x, y, *_rest) in rec["points"].items():
                 out[frame, INDEX[name]] = (x, y, 1.0)
             add_derived(out[frame])
         return out
 
+    def points_at(self, frame: int) -> dict[str, int]:
+        """Punti corretti di un frame con i loro segni (bit OCCLUDED / INTERPOLATED)."""
+        return {n: int(p[4]) for n, p in self._frames.get(frame, {}).get("points", {}).items()}
+
+    def stamp(self, points: np.ndarray, unreliable: np.ndarray | None = None) -> None:
+        """Mette i punti corretti esattamente dove li hai messi su dei punti già elaborati (dopo
+        riempimento e filtro, che altrimenti li sposterebbero un poco). Modifica `points` sul posto;
+        i punti corretti non sono più «inaffidabili»; centro anche e collo si ricalcolano."""
+        for frame, rec in self._frames.items():
+            if frame >= len(points) or not rec["points"]:
+                continue
+            for name, (x, y, *_rest) in rec["points"].items():
+                points[frame, INDEX[name], :2] = (x, y)
+                if unreliable is not None:
+                    unreliable[frame, INDEX[name]] = False
+            add_derived(points[frame])
+
     def variations(self) -> list[Variation]:
         """Di quanto ogni punto corretto si discosta dal modello."""
         return [Variation(f, n, p[0] - p[2], p[1] - p[3])
-                for f in self.frames() for n, p in sorted(self._frames[f]["points"].items())]
+                for f in self.frames() for n, p in sorted(self._frames[f]["points"].items())
+                if not p[4] & INTERPOLATED]
 
     def bias_by_point(self) -> dict[str, tuple[int, float, float, float]]:
         """Per punto: (n correzioni, dx medio, dy medio, distanza media). Un dx o dy medio lontano
@@ -154,7 +217,7 @@ class Corrections:
     def to_dict(self) -> dict:
         return {"version": 1, "model": self.model, "frames": {
             str(f): {"reviewed": r["reviewed"],
-                     "points": {n: [round(v, 2) for v in p] for n, p in r["points"].items()}}
+                     "points": {n: [round(v, 2) for v in p[:4]] + [p[4]] for n, p in r["points"].items()}}
             for f, r in sorted(self._frames.items())}}
 
     @classmethod
@@ -165,19 +228,27 @@ class Corrections:
         for f, rec in d.get("frames", {}).items():
             for n in rec["points"]:
                 _check(int(f), n)
-            c._frames[int(f)] = {"reviewed": bool(rec["reviewed"]),
-                                 "points": {n: [float(v) for v in p] for n, p in rec["points"].items()}}
+            c._frames[int(f)] = {"reviewed": bool(rec["reviewed"]), "points": {
+                n: [float(v) for v in p[:4]] + [int(p[4]) if len(p) > 4 else 0]
+                for n, p in rec["points"].items()}}
         return c
 
     # --- interno -----------------------------------------------------------------------
     def _copy(self, frame: int) -> Record:
         return copy.deepcopy(self._frames.get(frame, {"reviewed": False, "points": {}}))
 
-    def _set(self, frame: int, rec: Record | None) -> None:
+    def _flags(self, frame: int, name: str) -> int:
+        p = self._frames.get(frame, {}).get("points", {}).get(name)
+        return 0 if p is None else int(p[4])
+
+    def _set(self, frame: int, rec: Record | None, keep_group: bool = False) -> None:
         """Registra il cambiamento (per annulla/ripeti). Un frame vuoto e non rivisto sparisce."""
         if rec is not None and not rec["points"] and not rec["reviewed"]:
             rec = None
-        self._undo.append(_Edit(frame, copy.deepcopy(self._frames.get(frame)), copy.deepcopy(rec)))
+        if not keep_group:
+            self._group += 1
+        self._undo.append(_Edit(frame, copy.deepcopy(self._frames.get(frame)), copy.deepcopy(rec),
+                                self._group))
         self._redo.clear()
         self._put(frame, rec)
 
@@ -190,10 +261,13 @@ class Corrections:
     def _step(self, src: list[_Edit], dst: list[_Edit], *, use_before: bool) -> int | None:
         if not src:
             return None
-        e = src.pop()
-        self._put(e.frame, copy.deepcopy(e.before if use_before else e.after))
-        dst.append(e)
-        return e.frame
+        group, first = src[-1].group, src[-1].frame
+        while src and src[-1].group == group:
+            e = src.pop()
+            self._put(e.frame, copy.deepcopy(e.before if use_before else e.after))
+            dst.append(e)
+            first = e.frame
+        return first
 
 
 def _check(frame: int, name: str) -> None:
