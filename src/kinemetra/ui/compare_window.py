@@ -14,6 +14,7 @@ from kinemetra.angles import load_preset
 from kinemetra.compare import (Lift, align, auto_keyframes, compare_metrics, load_lift,
                                write_comparison_csv)
 from kinemetra.ingest import ingest
+from kinemetra.ui import theme
 from kinemetra.ui.compare_plot import ComparePlot
 from kinemetra.ui.compare_table import CompareTable
 from kinemetra.ui.lift_pane import LiftPane
@@ -71,7 +72,7 @@ class CompareWindow(QMainWindow):
         row2.addWidget(clear)
         row2.addStretch(1)
         self.status = QLabel()
-        self.status.setStyleSheet("color: #e8a33d;")
+        self.status.setStyleSheet(f"color: {theme.tokens().attenzione};")
         self.plot, self.table = ComparePlot(), CompareTable()
         top = QSplitter(Qt.Orientation.Horizontal)
         top.addWidget(self.pa)

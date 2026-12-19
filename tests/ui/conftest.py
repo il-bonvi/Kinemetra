@@ -17,3 +17,9 @@ def clip(tmp_path):
          "-i", "testsrc=size=160x120:rate=25:duration=2", "-c:v", "libx264",
          "-pix_fmt", "yuv420p", str(path)], check=True)
     return path
+
+
+@pytest.fixture(autouse=True)
+def _no_motion(monkeypatch):
+    """Test deterministici: niente animazioni (quelle si provano a parte)."""
+    monkeypatch.setenv("KINEMETRA_NO_MOTION", "1")

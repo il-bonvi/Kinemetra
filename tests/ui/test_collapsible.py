@@ -7,7 +7,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtWidgets import QApplication, QLabel  # noqa: E402
 
 from kinemetra.ui.appearance_panel import AppearancePanel  # noqa: E402
-from kinemetra.ui.collapsible import Section  # noqa: E402
+from kinemetra.ui.kit import Section  # noqa: E402
 
 app = QApplication.instance() or QApplication([])
 

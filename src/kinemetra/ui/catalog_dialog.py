@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDateEdit, QDialog, QDialog
                                QFileDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton,
                                QVBoxLayout, QWidget)
 
+from kinemetra.ui import theme
 from kinemetra.catalog import UNCATEGORIZED, Catalog, LiftEntry
 
 HINT = ("Ogni video sta nel catalogo. Se non sai atleta o alzata lascia «{u}»: "
@@ -61,7 +62,7 @@ class LiftDialog(QDialog):
         form.addRow("Alzata", self.lift)
         form.addRow("Carico (facoltativo)", self.load)
         self.error = QLabel("")
-        self.error.setStyleSheet("color: #e06c6c")
+        self.error.setStyleSheet(f"color: {theme.tokens().ritardo}")
         buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         buttons.accepted.connect(self._accept)
         buttons.rejected.connect(self.reject)

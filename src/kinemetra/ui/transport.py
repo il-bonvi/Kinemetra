@@ -5,6 +5,7 @@ from __future__ import annotations
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QPushButton, QWidget
 
+from kinemetra.ui import theme
 from kinemetra.ui.speed_combo import SpeedCombo
 from kinemetra.ui.speeds import DEFAULT as SPEEDS  # noqa: F401  (le velocita' predefinite)
 
@@ -53,7 +54,7 @@ class TransportBar(QWidget):
         lay.addWidget(self._view)
         lay.addStretch(1)
         self._time = QLabel("—")
-        self._time.setStyleSheet("font-family: monospace;")
+        theme.tabular(self._time)
         lay.addWidget(self._time)
 
     @staticmethod
