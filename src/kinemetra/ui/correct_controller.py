@@ -209,6 +209,21 @@ class CorrectController(QObject):
         done = self.corr.confirm_range(self.corr.frames(CORRECTED))
         self._commit(f"Confermati {len(done)} frame.", points_changed=False)
 
+    def export_training(self, folder: str) -> None:
+        """Esporta i frame confermati (immagini + annotazioni COCO) nella cartella scelta."""
+        from kinemetra.training import export_coco
+        if self.corr is None or not self._video:
+            return
+        if not self.corr.frames(CONFIRMED):
+            self.message.emit("Nessun frame confermato da esportare.")
+            return
+        try:
+            n = export_coco(self._video, folder)
+        except Exception as exc:                      # file mancante, OpenCV assente, disco pieno…
+            self.message.emit(f"Export non riuscito: {exc}")
+            return
+        self.message.emit(f"Esportati {n} frame confermati in {folder}.")
+
     def _show_ends(self) -> None:
         a, b = self._ends.get("A"), self._ends.get("B")
         self.panel.set_ends(None if a is None else a + 1, None if b is None else b + 1)

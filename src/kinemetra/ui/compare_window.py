@@ -31,6 +31,7 @@ class CompareWindow(QMainWindow):
         self.setWindowTitle("Kinemetra — Confronto di due alzate")
         self.resize(1320, 900)
         self.params = params
+        self.gate = None          # come nella finestra principale: i video passano dal catalogo
         self.preset = load_preset(params["preset"])
         self.aligned = None
         self._worker: Worker | None = None
@@ -138,13 +139,17 @@ class CompareWindow(QMainWindow):
         if self._worker:
             return
         cfg = QSettings("Kinemetra", "Kinemetra")
-        path, _ = QFileDialog.getOpenFileName(self, f"Apri la alzata {pane.tag}", str(cfg.value("last_dir", "")),
+        path, _ = QFileDialog.getOpenFileName(self, f"Apri la alzata {pane.tag}", str(cfg.value("catalog_root", cfg.value("last_dir", ""))),
                                               "Video (*.mp4 *.mov *.m4v *.avi *.mkv *.mts);;Tutti i file (*)")
         if path:
             cfg.setValue("last_dir", str(Path(path).parent))
             self.load_video(pane, path)
 
     def load_video(self, pane: LiftPane, path: str) -> None:
+        if self.gate is not None:
+            path = self.gate(path)
+            if not path:
+                return
         p = self.params
 
         def job(report):
@@ -278,6 +283,7 @@ def open_from_main(win) -> None:
         win.statusBar().showMessage("Per confrontare serve prima l'analisi di questo video.")
         return
     cw = CompareWindow(win.analysis_panel.params(), win)
+    cw.gate = win.gate
     a_lift, path, fps, n = lift_from_analysis(ctrl, ctrl.video.name.removesuffix(".kinemetra.mp4"),
                                               win.mark_in, win.mark_out)
     cw.set_lift(cw.pa, a_lift, path, fps, n)

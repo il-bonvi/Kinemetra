@@ -38,6 +38,7 @@ class MainWindow(JobMixin, QMainWindow):
     def __init__(self) -> None:
         super().__init__()
         self.setWindowTitle("Kinemetra")
+        self.gate = None          # l'app lo imposta: ogni video passa dal catalogo prima di aprirsi
         self.resize(1180, 720)
         wheel_guard.install()
         self.player = PlayerController(self)
@@ -128,7 +129,7 @@ class MainWindow(JobMixin, QMainWindow):
     # --- apertura ----------------------------------------------------------------------
     def open_dialog(self) -> None:
         cfg = QSettings("Kinemetra", "Kinemetra")
-        path, _ = QFileDialog.getOpenFileName(self, "Apri video", str(cfg.value("last_dir", "")),
+        path, _ = QFileDialog.getOpenFileName(self, "Apri video", str(cfg.value("catalog_root", cfg.value("last_dir", ""))),
                                               VIDEO_FILTER)
         if path:
             cfg.setValue("last_dir", str(Path(path).parent))
@@ -150,6 +151,10 @@ class MainWindow(JobMixin, QMainWindow):
     def open_path(self, path: str) -> None:
         if self._worker:
             return
+        if self.gate is not None:
+            path = self.gate(path)
+            if not path:
+                return
         self.player.pause()
         def job(report):
             report(f"Preparo {Path(path).name} (conversione a fps costanti)…")

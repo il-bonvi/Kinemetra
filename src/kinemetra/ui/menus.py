@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from PySide6.QtGui import QAction, QKeySequence
 
+from kinemetra.ui import catalog_flow
+
 
 def build_menus(win) -> None:
     def act(menu, text, keys, fn):
@@ -16,6 +18,8 @@ def build_menus(win) -> None:
     p, an = win.player, win.analysis
     f = win.menuBar().addMenu("&File")
     act(f, "Apri video…", ["Ctrl+O"], win.open_dialog)
+    act(f, "Catalogo delle alzate…", ["Ctrl+L"], lambda: catalog_flow.open_catalog(win))
+    act(f, "Cartella del catalogo…", [], lambda: catalog_flow.choose_root(win))
     act(f, "Esporta i tagli", ["Ctrl+E"], win.export)
     act(f, "Apri il clip del taglio selezionato", ["Ctrl+Shift+O"], win.open_segment_clip)
     act(f, "Esporta video annotato…", ["Ctrl+Shift+V"], win.export_annotated)
@@ -66,9 +70,22 @@ def build_menus(win) -> None:
     act(c, "Intervallo: tutti i frame come in B", ["Shift+B"], lambda: cr.fill_from("B"))
     act(c, "Vai al frame rivisto precedente", ["Ctrl+Left"], lambda: cr.goto_neighbor(-1))
     act(c, "Vai al frame rivisto successivo", ["Ctrl+Right"], lambda: cr.goto_neighbor(1))
+    act(c, "Esporta i frame confermati per l'addestramento…", ["Ctrl+Shift+T"], lambda: _export_training(win))
     act(c, "Annulla correzione", ["Ctrl+Z"], cr.undo)
     act(c, "Ripeti correzione", ["Ctrl+Y", "Ctrl+Shift+Z"], cr.redo)
     b = win.menuBar().addMenu("&Bilanciere")
     act(b, "Rileva attrezzi", ["Ctrl+B"], win.bar.detect)
     act(b, "Scegli oggetto da seguire", ["B"], win.bar.start_pick)
     act(b, "Esporta traiettoria in CSV", ["Ctrl+Shift+B"], win.bar.export_csv)
+
+
+def _export_training(win) -> None:
+    """Chiede la cartella e fa esportare i frame confermati (COCO + immagini)."""
+    from PySide6.QtCore import QSettings
+    from PySide6.QtWidgets import QFileDialog
+    cfg = QSettings("Kinemetra", "Kinemetra")
+    folder = QFileDialog.getExistingDirectory(win, "Cartella per i dati di addestramento",
+                                              str(cfg.value("training_dir", "")))
+    if folder:
+        cfg.setValue("training_dir", folder)
+        win.correct.export_training(folder)
