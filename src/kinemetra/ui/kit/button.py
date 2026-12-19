@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from PySide6.QtWidgets import QPushButton
 
-VARIANTS = ("primary", "secondary", "ghost", "icon")
+VARIANTS = ("primary", "secondary", "ghost", "icon", "chip")
 
 
 def set_variant(button: QPushButton, variant: str) -> None:

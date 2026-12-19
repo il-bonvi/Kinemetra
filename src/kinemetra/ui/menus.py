@@ -18,7 +18,9 @@ def build_menus(win) -> None:
     p, an = win.player, win.analysis
     f = win.menuBar().addMenu("&File")
     act(f, "Apri video…", ["Ctrl+O"], win.open_dialog)
-    act(f, "Catalogo delle alzate…", ["Ctrl+L"], lambda: catalog_flow.open_catalog(win))
+    act(f, "Libreria", ["Ctrl+L"], win.toggle_library)
+    act(f, "Importa video…", ["Ctrl+I"], lambda: catalog_flow.start_import(win, []))
+    act(f, "Tipi di alzata…", [], lambda: catalog_flow.lift_types(win))
     act(f, "Cartella del catalogo…", [], lambda: catalog_flow.choose_root(win))
     act(f, "Esporta i tagli", ["Ctrl+E"], win.export)
     act(f, "Apri il clip del taglio selezionato", ["Ctrl+Shift+O"], win.open_segment_clip)

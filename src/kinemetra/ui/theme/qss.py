@@ -45,11 +45,11 @@ QToolButton#SectionHead { border: none; border-bottom: 1px solid $linea; border-
 QToolButton#SectionHead:checked { background: transparent; }
 QToolButton#SectionHead:hover { background: transparent; color: $accento; }
 
-QLineEdit, QPlainTextEdit, QTextEdit, QSpinBox, QDoubleSpinBox, QComboBox {
+QLineEdit, QPlainTextEdit, QTextEdit, QSpinBox, QDoubleSpinBox, QDateEdit, QComboBox {
     background: $incavo; color: $testo; border: 1px solid $linea_forte; border-radius: ${r_s}px;
     padding: 3px 6px; min-height: 18px; selection-background-color: $accento; selection-color: $su_accento; }
 QLineEdit:focus, QPlainTextEdit:focus, QTextEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus,
-QComboBox:focus { border-color: $accento; }
+QDateEdit:focus, QComboBox:focus { border-color: $accento; }
 QLineEdit:disabled, QSpinBox:disabled, QDoubleSpinBox:disabled, QComboBox:disabled {
     color: $testo_3; border-color: $linea; }
 QSpinBox::up-button, QDoubleSpinBox::up-button, QSpinBox::down-button, QDoubleSpinBox::down-button {
@@ -108,6 +108,25 @@ QFrame#Panel { background: $superficie; border: 1px solid $linea; border-radius:
 QLabel#PanelTitle { color: $testo; font-size: ${fs_l}px; font-weight: 600; }
 QLabel#FieldLabel { color: $testo_2; font-size: ${fs_s}px; }
 QLineEdit#FieldEdit { padding: 15px 8px 3px 8px; min-height: 22px; }
+
+QPushButton[variant="chip"] { background: transparent; color: $testo_2; border: 1px solid $linea_forte;
+                              border-radius: ${r_s}px; padding: 2px 8px; min-height: 16px; font-size: ${fs_s}px; }
+QPushButton[variant="chip"]:hover { background: $hover; color: $testo; }
+QPushButton[variant="chip"]:checked { background: $sel; color: $testo; border-color: $accento; }
+
+QFrame#ImportBar { background: $superficie; border-top: 1px solid $linea_forte; }
+QFrame#Banner { background: $superficie; border: 1px solid $linea; border-radius: ${r_m}px; }
+QLabel#Muted { color: $testo_2; font-size: ${fs_s}px; }
+QLabel#Tag { color: $accento; font-size: ${fs_s}px; font-weight: 600; padding: 0 2px; }
+QLabel#GroupHead { color: $testo; font-size: ${fs_l}px; font-weight: 600; }
+QLabel#EmptyTitle { color: $testo; font-size: ${fs_xl}px; font-weight: 500; }
+QLabel#RowThumb { background: $incavo; border: 1px solid $linea; }
+QLabel#RowError { color: $ritardo; font-size: ${fs_s}px; }
+QListWidget#AthleteList { background: $superficie; border: 1px solid $linea; border-radius: ${r_m}px; padding: 4px; }
+QListWidget#AthleteList::item { padding: 6px 8px; border-radius: ${r_s}px; }
+QListWidget#AthleteList::item:hover { background: $hover; }
+QListWidget#AthleteList::item:selected { background: $sel; color: $testo; }
+QCompleter QAbstractItemView, QListView { selection-background-color: $sel; }
 """)
 
 

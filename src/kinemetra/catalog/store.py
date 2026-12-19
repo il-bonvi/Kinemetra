@@ -3,7 +3,9 @@
 La fonte di verità sono le cartelle: niente indice da tenere aggiornato. Gli atleti sono le cartelle
 della radice (anche vuote, create a mano); l'elenco dei tipi di alzata sta in `catalogo.json`
 nella radice (più quelli usati). Video, cache, correzioni e stile di un'alzata stanno nella sua cartella.
-Atleta, alzata o data non noti: «Senza categoria» / «Senza data».
+Atleta, alzata o data non noti: «Uncategorized» / «Senza data». La scansione trova `lift.json` a
+qualunque profondità: una cartella spostata a mano non sparisce (se non è al suo posto si segnala,
+senza spostarla da sé). Nessun tipo di alzata è predefinito: sono quelli creati o usati.
 """
 
 from __future__ import annotations
@@ -14,11 +16,11 @@ import shutil
 from datetime import date
 from pathlib import Path
 
-from kinemetra.catalog.entry import (FILE_NAME, NO_DATE, UNCATEGORIZED, LiftEntry, clean_name, load_text,
-                                     read_entry, write_entry)
+from kinemetra.catalog import placement
+from kinemetra.catalog.entry import (FILE_NAME, LEGACY_UNCATEGORIZED, UNCATEGORIZED, LiftEntry, clean_name,
+                                     is_uncategorized, read_entry, write_entry)
 
 CONFIG = "catalogo.json"
-DEFAULT_LIFTS = ["squat", "stacco", "slancio", "strappo", "power clean", "affondo"]
 _KEEP = object()
 
 
@@ -26,18 +28,20 @@ class Catalog:
     def __init__(self, root: str | Path) -> None:
         self.root = Path(root)
         self.problems: list[str] = []          # cartelle con `lift.json` illeggibile (dall'ultima lettura)
+        self.bad_folders: list[tuple[Path, str]] = []    # le stesse, con cartella e motivo (per «Mostra»)
 
     # --- lettura -----------------------------------------------------------------------
     def entries(self, *, athlete: str | None = None, lift: str | None = None,
                 since: date | None = None, until: date | None = None) -> list[LiftEntry]:
         """Alzate (per atleta, poi data recente prima), con filtri facoltativi."""
-        self.problems = []
+        self.problems, self.bad_folders = [], []
         found = []
-        for f in sorted(self.root.glob(f"*/*/*/{FILE_NAME}")):
+        for folder in self._scan():
             try:
-                found.append(read_entry(f.parent))
+                found.append(read_entry(folder))
             except ValueError as exc:
                 self.problems.append(str(exc))
+                self.bad_folders.append((folder, str(exc)))
         keep = [e for e in found
                 if (athlete is None or e.athlete.casefold() == athlete.casefold())
                 and (lift is None or e.lift.casefold() == lift.casefold())
@@ -53,23 +57,35 @@ class Catalog:
         return sorted(names, key=str.casefold)
 
     def lifts(self) -> list[str]:
-        """Tipi di alzata: quelli creati (o predefiniti) più quelli usati."""
+        """Tipi di alzata: quelli creati più quelli usati (nessuno è predefinito)."""
         names = {*self._config_lifts(), *(e.lift for e in self.entries())}
         return sorted(_dedupe(names), key=str.casefold)
 
     def entry_of(self, path: str | Path) -> LiftEntry | None:
         """La voce del catalogo a cui appartiene `path` (un file dentro la cartella di un'alzata), o None."""
         try:
-            rel = Path(path).resolve().relative_to(self.root.resolve())
+            root = self.root.resolve()
+            folder = Path(path).resolve().parent
+            folder.relative_to(root)
         except (ValueError, OSError):
             return None
-        if len(rel.parts) < 4:
-            return None
-        folder = self.root / Path(*rel.parts[:3])
-        try:
-            return read_entry(folder)
-        except ValueError:
-            return None
+        while folder != root:
+            if (folder / FILE_NAME).is_file():
+                try:
+                    return read_entry(self.root / folder.relative_to(root))
+                except ValueError:
+                    return None
+            folder = folder.parent
+        return None
+
+    def is_misplaced(self, entry: LiftEntry) -> bool:
+        """True se la cartella non sta dove dicono i dati di `lift.json` («Posizione diversa dai dati»)."""
+        return placement.is_misplaced(self.root, entry)
+
+    def legacy_found(self) -> bool:
+        """True se esistono ancora atleti o alzate con la vecchia dicitura «Senza categoria»."""
+        return any(a.casefold() == LEGACY_UNCATEGORIZED.casefold() for a in self.athletes()) or \
+            any(e.lift.casefold() == LEGACY_UNCATEGORIZED.casefold() for e in self.entries())
 
     # --- alzate ------------------------------------------------------------------------
     def add(self, source: str | Path, athlete: str | None = None, day: date | None = None,
@@ -79,7 +95,7 @@ class Catalog:
         if not src.is_file():
             raise FileNotFoundError(f"Video non trovato: {src}")
         _check_load(load_kg)
-        entry = LiftEntry(self._athlete_name(athlete or UNCATEGORIZED), day, clean_name(lift or UNCATEGORIZED),
+        entry = LiftEntry(self._athlete_name(athlete or UNCATEGORIZED), day, _lift_name(lift or UNCATEGORIZED),
                           load_kg, src.name)
         folder = self._free_folder(entry)
         folder.mkdir(parents=True)
@@ -95,7 +111,7 @@ class Catalog:
         new = entry.with_changes(
             athlete=entry.athlete if athlete is None else self._athlete_name(athlete),
             day=entry.day if day is _KEEP else day,
-            lift=entry.lift if lift is None else clean_name(lift),
+            lift=entry.lift if lift is None else _lift_name(lift),
             load_kg=entry.load_kg if load_kg is _KEEP else load_kg)
         _check_load(new.load_kg)
         if new == entry:
@@ -109,6 +125,49 @@ class Catalog:
         write_entry(new)
         return new
 
+    def remove(self, entry: LiftEntry) -> None:
+        """Elimina l'alzata con tutti i suoi file (video, analisi, correzioni). Solo dentro la radice."""
+        folder, root = entry.folder.resolve(), self.root.resolve()
+        if folder == root or root not in folder.parents:
+            raise ValueError("L'alzata è fuori dal catalogo: non la tocco.")
+        shutil.rmtree(folder)
+        self._prune(entry.folder.parent)
+
+    def reorder(self, entry: LiftEntry) -> LiftEntry:
+        """«Riordina», prima scelta: sposta la cartella dove i dati di `lift.json` dicono che deve stare."""
+        target = self._free_folder(entry)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        os.replace(entry.folder, target)
+        self._prune(entry.folder.parent)
+        return entry.with_changes(folder=target)
+
+    def adopt_path(self, entry: LiftEntry) -> LiftEntry:
+        """«Riordina», seconda scelta: aggiorna `lift.json` con quello che dice il percorso (ValueError se
+        il percorso non è del tipo `Atleta/data/alzata`)."""
+        d = placement.data_from_path(self.root, entry.folder)
+        if d is None:
+            raise ValueError("Il percorso non è del tipo Atleta/data/alzata: usa «Sposta la cartella».")
+        new = entry.with_changes(athlete=self._athlete_name(d["athlete"]), day=d["day"],
+                                 lift=_lift_name(d["lift"]), load_kg=d["load_kg"])
+        write_entry(new)
+        return new
+
+    def merge_legacy(self) -> int:
+        """Unisce «Senza categoria» in «Uncategorized» (atleta e alzata). Restituisce quante alzate cambiano."""
+        n = 0
+        for e in self.entries():
+            if e.athlete.casefold() == LEGACY_UNCATEGORIZED.casefold() or e.lift.casefold() == LEGACY_UNCATEGORIZED.casefold():
+                self.update(e, athlete=UNCATEGORIZED if e.athlete.casefold() == LEGACY_UNCATEGORIZED.casefold() else None,
+                            lift=UNCATEGORIZED if e.lift.casefold() == LEGACY_UNCATEGORIZED.casefold() else None)
+                n += 1
+        for a in self.athletes():
+            if a.casefold() == LEGACY_UNCATEGORIZED.casefold():
+                try:
+                    self.remove_athlete(a)
+                except ValueError:
+                    pass
+        return n
+
     # --- atleti ------------------------------------------------------------------------
     def add_athlete(self, name: str) -> str:
         """Crea un atleta (cartella vuota). Se esiste già (maiuscole a parte) restituisce quello."""
@@ -118,6 +177,8 @@ class Catalog:
 
     def rename_athlete(self, old: str, new: str) -> str:
         """Rinomina un atleta; se `new` esiste già, le alzate vengono unite a quello."""
+        if old.casefold() == UNCATEGORIZED.casefold():
+            raise ValueError(f"«{UNCATEGORIZED}» non si rinomina: si svuota smistando i video.")
         new_name = self._athlete_name(new)
         if new_name == old:
             return old
@@ -133,17 +194,19 @@ class Catalog:
         tmp = self.root / f".rinomina_{old}"
         os.replace(src, tmp)
         os.replace(tmp, dst)
-        for f in dst.glob(f"*/*/{FILE_NAME}"):
+        for folder in self._scan(dst):
             try:
-                write_entry(read_entry(f.parent).with_changes(athlete=new_name))
+                write_entry(read_entry(folder).with_changes(athlete=new_name))
             except ValueError:
                 pass                                      # scheda illeggibile: resta segnalata
         return new_name
 
     def remove_athlete(self, name: str) -> None:
         """Toglie un atleta senza alzate (ValueError se ne ha o se la cartella contiene altro)."""
+        if name.casefold() == UNCATEGORIZED.casefold():
+            raise ValueError(f"«{UNCATEGORIZED}» non si elimina: si svuota smistando i video.")
         if self.entries(athlete=name):
-            raise ValueError(f"{name} ha delle alzate: spostale o modificale prima.")
+            raise ValueError(f"{name} ha dei video: spostali o unisci l'atleta a un altro.")
         folder = self.root / name
         for d in sorted((p for p in folder.rglob("*") if p.is_dir()), reverse=True):
             if not any(d.iterdir()):
@@ -175,7 +238,7 @@ class Catalog:
 
     def remove_lift_type(self, name: str) -> None:
         if self.entries(lift=name):
-            raise ValueError(f"«{name}» è usato da alcune alzate: cambiale prima.")
+            raise ValueError(f"«{name}» è usato da dei video: cambiali o unisci il tipo a un altro.")
         self._save_lifts([k for k in self._config_lifts() if k.casefold() != name.casefold()])
 
     # --- interno -----------------------------------------------------------------------
@@ -184,23 +247,35 @@ class Catalog:
             d = json.loads((self.root / CONFIG).read_text(encoding="utf-8"))
             return [clean_name(str(x)) for x in d.get("lifts", [])]
         except (OSError, ValueError, TypeError):
-            return list(DEFAULT_LIFTS)
+            return []
 
     def _save_lifts(self, lifts: list[str]) -> None:
         self.root.mkdir(parents=True, exist_ok=True)
         (self.root / CONFIG).write_text(json.dumps({"format_version": 1, "lifts": _dedupe(lifts)},
                                                    ensure_ascii=False, indent=1), encoding="utf-8")
 
+    def _scan(self, base: Path | None = None):
+        """Le cartelle con `lift.json`, a qualunque profondità (cartelle `.x` e `_x` escluse)."""
+        base = base or self.root
+        if not base.is_dir():
+            return
+        for dirpath, dirs, files in os.walk(base):
+            dirs[:] = sorted(d for d in dirs if d[0] not in "._")
+            if FILE_NAME in files and Path(dirpath) != self.root:
+                dirs[:] = []
+                yield Path(dirpath)
+
     def _athlete_name(self, name: str) -> str:
-        """Se esiste già un atleta con lo stesso nome (maiuscole a parte) usa quello scritto prima."""
-        name = clean_name(name)
+        """Se esiste già un atleta con lo stesso nome (maiuscole a parte) usa quello scritto prima.
+        «Senza categoria» (vecchia dicitura) vale «Uncategorized»."""
+        name = UNCATEGORIZED if is_uncategorized(clean_name(name)) else clean_name(name)
         for existing in self.athletes():
             if existing.casefold() == name.casefold():
                 return existing
         return name
 
     def _free_folder(self, e: LiftEntry) -> Path:
-        base = e.lift + (f"_{load_text(e.load_kg)}kg" if e.load_kg is not None else "")
+        base = placement.folder_base(e)
         parent = self.root / e.athlete / e.day_text
         folder, n = parent / base, 1
         while folder.exists():
@@ -212,6 +287,11 @@ class Catalog:
         """Toglie la cartella della data rimasta vuota. Quella dell'atleta resta (l'atleta esiste ancora)."""
         if folder != self.root and folder.is_dir() and not any(folder.iterdir()):
             folder.rmdir()
+
+
+def _lift_name(name: str) -> str:
+    name = clean_name(name)
+    return UNCATEGORIZED if is_uncategorized(name) else name
 
 
 def _check_load(load_kg: float | None) -> None:

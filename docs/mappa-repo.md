@@ -11,7 +11,7 @@ Radice: `STATO.md`, `README.md`, `pyproject.toml` (entry point `kinemetra`), `.g
 - `barbell/`: `base.py` `ObjectBackend` · `hough.py` rilevatore provvisorio · `run.py` rilevamento video · `store.py` cache · `scale.py` scala mm · `trajectory.py` traiettoria · `metrics.py` metriche, CSV
 - `io/cache.py`: cache `.npz` + `.json` v1
 - `corrections/`: `store.py` `Corrections` (spostamenti, «nascosto», conferma frame, annulla/ripeti, variazioni) · `bulk.py` modifiche su più frame (interpolazione, stesso punto su intervallo, conferma in blocco) · `flags.py` segni dei punti · `persist.py` `<video>.corr.json`
-- `catalog/`: `entry.py` `LiftEntry` + `lift.json` · `store.py` `Catalog` (alzate, atleti, tipi di alzata; modifica = sposta la cartella; `entry_of`)
+- `catalog/`: `entry.py` `LiftEntry` + `lift.json`, `Uncategorized` · `store.py` `Catalog` (scansione libera, alzate, atleti, tipi; modifica = sposta la cartella; `entry_of`, `reorder`, `merge_legacy`) · `placement.py` posizione vs dati
 - `training/coco.py`: export dei frame confermati in COCO keypoints (immagini + json)
 - `processing/`: `pipeline.py` `process` · `gaps.py` buchi · `filters.py` Butterworth · `sides.py` lato vicino
 - `angles/`: `compute.py` `compute_angles` · `geometry.py` geometria, segni · `preset.py` caricamento preset
@@ -19,13 +19,14 @@ Radice: `STATO.md`, `README.md`, `pyproject.toml` (entry point `kinemetra`), `.g
 - `export/annotated.py`: video annotato (Qt + ffmpeg)
 
 ### `ui/` 
-- Tema e kit: `theme/` (`tokens.py` token scuri/chiari, `qss.py` unico stylesheet, `motion.py` durate e movimento ridotto, `__init__.py` `apply`, palette) · `kit/` (`button.py`, `field.py` etichetta flottante, `panel.py`, `section.py` sezione animata)
-- Finestra e riproduzione: `app.py` avvio, tema, catalogo obbligatorio · `main_window.py` finestra, flusso · `menus.py` menu, scorciatoie · `player.py` · `prefetch.py` frame in thread · `video_view.py` video, overlay, zoom/pan · `zoom.py` geometria dello zoom · `point_edit.py` trascinamento dei punti · `correct_panel.py` scheda Correggi · `correct_controller.py` correzioni ↔ vista e analisi · `analysis_labels.py` etichette e colori degli angoli · `timeline.py` · `transport.py` · `speeds.py`, `speed_combo.py` velocità scelte/scritte, uguali in app ed export · `segments.py` modello tagli · `segment_panel.py` elenco tagli · `timecode.py` · `scroll.py` · `workers.py`, `jobs.py` thread · `errors.py` log errori · `wheel_guard.py` rotella
+- Tema e kit: `theme/` (`tokens.py` token scuri/chiari, `qss.py` unico stylesheet, `motion.py` durate e movimento ridotto, `__init__.py` `apply`, palette) · `kit/` (`button.py`, `chip.py`, `field.py` etichetta flottante, `flow.py` righe a capo, `panel.py`, `picker.py` scelta/«+ Crea», `section.py` sezione animata)
+- Finestra e riproduzione: `app.py` avvio, tema · `main_window.py` finestra con le due stanze (Libreria ⇄ Editor), flusso · `menus.py` menu, scorciatoie · `player.py` · `prefetch.py` frame in thread · `video_view.py` video, overlay, zoom/pan · `zoom.py` geometria dello zoom · `point_edit.py` trascinamento dei punti · `correct_panel.py` scheda Correggi · `correct_controller.py` correzioni ↔ vista e analisi · `analysis_labels.py` etichette e colori degli angoli · `timeline.py` · `transport.py` · `speeds.py`, `speed_combo.py` velocità scelte/scritte, uguali in app ed export · `segments.py` modello tagli · `segment_panel.py` elenco tagli · `timecode.py` · `scroll.py` · `workers.py`, `jobs.py` thread · `errors.py` log errori · `wheel_guard.py` rotella
 - Analisi: `analysis_panel.py` scheda · `analysis_controller.py` flusso · `graph.py` grafico angoli · `angle_overlay.py` archi sul video · `angles_box.py` gruppo Angoli
 - Bilanciere: `bar_panel.py` scheda · `bar_controller.py` flusso · `bar_graph.py` grafico h, v
 - Confronto: `compare_window.py` finestra · `lift_pane.py` pannello alzata · `compare_plot.py` · `compare_table.py`
 - Aspetto: `hit_test.py` punto/linea sotto il clic · `element_edits.py` ritocchi per elemento · `element_popup.py` finestrella del ritocco · `hidden_list.py` elenco nascosti con «Mostra» · `appearance_panel.py` scheda a sezioni, «Esporta» fisso · `appearance_style.py` controlli ↔ `OverlayStyle` · `appearance_colors.py` colori singoli · `appearance_link.py` lega a finestra, `.look.json` · `look_bar.py` stili rapidi · `look_store.py` stili salvati · `color_button.py` · `overlay_style.py` stile · `overlay_paint.py` disegno condiviso
-- Catalogo: `catalog_flow.py` radice e obbligo di catalogare (`ensure`) · `catalog_window.py` gestione atleti/alzate · `catalog_lifts.py` tipi di alzata · `catalog_dialog.py` dati dell'alzata
+- Libreria: `library_parts.py` avvisi, stati vuoti, cartelle illeggibili · `library_view.py` stanza (atleti, chip, stati vuoti) · `library_grid.py` griglia e selezione · `library_card.py` scheda · `library_filters.py` filtri, conteggi · `library_actions.py` menu e azioni sulle alzate · `library_watch.py` rileva cambi alla radice · `thumbs.py` miniature in thread
+- Importazione: `import_bar.py` barra non modale (importa, modifica, sposta) · `import_row.py` riga · `catalog_flow.py` radice, `request` (gate), `install` · `catalog_lifts.py` tipi di alzata (provvisorio)
 - Export: `export_dialog.py` opzioni · `annotated_export.py` flusso
 
 ## Test — `tests/<modulo>/`

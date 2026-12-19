@@ -32,7 +32,7 @@ class CompareWindow(QMainWindow):
         self.setWindowTitle("Kinemetra — Confronto di due alzate")
         self.resize(1320, 900)
         self.params = params
-        self.gate = None          # come nella finestra principale: i video passano dal catalogo
+        self.gate = None          # come nella finestra principale: gate(path, then)
         self.preset = load_preset(params["preset"])
         self.aligned = None
         self._worker: Worker | None = None
@@ -148,9 +148,11 @@ class CompareWindow(QMainWindow):
 
     def load_video(self, pane: LiftPane, path: str) -> None:
         if self.gate is not None:
-            path = self.gate(path)
-            if not path:
-                return
+            self.gate(path, lambda resolved: self._load_resolved(pane, resolved))
+        else:
+            self._load_resolved(pane, path)
+
+    def _load_resolved(self, pane: LiftPane, path: str) -> None:
         p = self.params
 
         def job(report):

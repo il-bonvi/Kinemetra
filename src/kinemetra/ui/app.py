@@ -14,8 +14,10 @@ def run(video: str | None = None) -> int:
     app = QApplication.instance() or QApplication(sys.argv[:1])
     theme.apply(app)
     win = MainWindow()
-    win.gate = lambda path: catalog_flow.ensure(win, path)
+    catalog_flow.install(win)
     errors.install(win)
+    if not video:
+        win.show_library()
     win.show()
     if video:
         win.open_path(video)

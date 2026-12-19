@@ -5,8 +5,8 @@ from __future__ import annotations
 from pathlib import Path
 
 from PySide6.QtCore import QSettings, Qt
-from PySide6.QtWidgets import (QFileDialog, QHBoxLayout, QMainWindow, QProgressBar,
-                               QScrollArea, QTabWidget, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QFileDialog, QHBoxLayout, QMainWindow, QProgressBar, QScrollArea,
+                               QStackedWidget, QTabWidget, QVBoxLayout, QWidget)
 
 from kinemetra.ingest import ingest, trim
 from kinemetra.ui import appearance_link as link
@@ -20,7 +20,9 @@ from kinemetra.ui.bar_panel import BarPanel
 from kinemetra.ui.correct_controller import CorrectController
 from kinemetra.ui.correct_panel import CorrectPanel
 from kinemetra.ui.graph import AngleGraph
+from kinemetra.ui.import_bar import ImportBar
 from kinemetra.ui.jobs import JobMixin
+from kinemetra.ui.library_view import LibraryView
 from kinemetra.ui.menus import build_menus
 from kinemetra.ui.player import PlayerController
 from kinemetra.ui.scroll import scrollable
@@ -38,7 +40,7 @@ class MainWindow(JobMixin, QMainWindow):
     def __init__(self) -> None:
         super().__init__()
         self.setWindowTitle("Kinemetra")
-        self.gate = None          # l'app lo imposta: ogni video passa dal catalogo prima di aprirsi
+        self.gate = None          # l'app lo imposta: gate(path, then) porta il video nel catalogo, poi chiama then(path)
         self.resize(1180, 720)
         wheel_guard.install()
         self.player = PlayerController(self)
@@ -75,8 +77,20 @@ class MainWindow(JobMixin, QMainWindow):
         root = QHBoxLayout()
         root.addLayout(left, 1)
         root.addWidget(tabs)
+        editor = QWidget()
+        editor.setLayout(root)
+        self.library, self.import_bar = LibraryView(), ImportBar()
+        self.stack = QStackedWidget()                 # le due stanze: Libreria ⇄ Editor
+        self.stack.addWidget(self.library)
+        self.stack.addWidget(editor)
+        self.stack.setCurrentWidget(editor)
+        self.editor_room = editor
         central = QWidget()
-        central.setLayout(root)
+        col = QVBoxLayout(central)
+        col.setContentsMargins(0, 0, 0, 0)
+        col.setSpacing(0)
+        col.addWidget(self.stack, 1)
+        col.addWidget(self.import_bar)                # in basso, sopra entrambe le stanze
         self.setCentralWidget(central)
         self.busy = QProgressBar()
         self.busy.setRange(0, 0)
@@ -148,13 +162,29 @@ class MainWindow(JobMixin, QMainWindow):
             if self._panel_at(i) is panel:
                 self.tabs.setCurrentIndex(i)
 
+    def show_library(self) -> None:
+        self.player.pause()
+        self.library.refresh()
+        self.stack.setCurrentWidget(self.library)
+
+    def show_editor(self) -> None:
+        self.stack.setCurrentWidget(self.editor_room)
+
+    def toggle_library(self) -> None:
+        (self.show_editor if self.stack.currentWidget() is self.library else self.show_library)()
+
     def open_path(self, path: str) -> None:
         if self._worker:
             return
-        if self.gate is not None:
-            path = self.gate(path)
-            if not path:
-                return
+        if self.gate is None:
+            self._open_resolved(path)
+        else:
+            self.gate(path, self._open_resolved)       # fuori catalogo: prima la barra di importazione
+
+    def _open_resolved(self, path: str) -> None:
+        if self._worker:
+            return
+        self.show_editor()
         self.player.pause()
         def job(report):
             report(f"Preparo {Path(path).name} (conversione a fps costanti)…")
