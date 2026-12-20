@@ -96,6 +96,7 @@ def install(win) -> None:
     """Collega Libreria, barra di importazione e finestra: da chiamare una volta all'avvio."""
     lib, bar = win.library, win.import_bar
     win.gate = lambda path, then: request(win, path, then)
+    win.context_of = lambda path: _context(path)
     lib.open_requested.connect(win.open_path)
     lib.import_requested.connect(lambda paths: start_import(win, paths))
     lib.edit_requested.connect(lambda entries: edit(win, entries))
@@ -104,3 +105,10 @@ def install(win) -> None:
     bar.imported.connect(lambda _e: lib.refresh())
     bar.edited.connect(lambda _e: lib.refresh())
     lib.set_catalog(saved())
+
+
+def _context(path: str) -> str:
+    """«Atleta · data · alzata carico» del video, se sta nel catalogo; altrimenti il nome del file."""
+    cat = saved()
+    e = cat.entry_of(path) if cat else None
+    return f"{e.athlete} · {e.label()}" if e else Path(path).name

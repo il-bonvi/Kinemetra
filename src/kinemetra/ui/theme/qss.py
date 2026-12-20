@@ -114,6 +114,12 @@ QPushButton[variant="chip"] { background: transparent; color: $testo_2; border: 
 QPushButton[variant="chip"]:hover { background: $hover; color: $testo; }
 QPushButton[variant="chip"]:checked { background: $sel; color: $testo; border-color: $accento; }
 
+QFrame#ToolRail { background: $bg; border-right: 1px solid $linea; }
+QFrame#ToolRail QPushButton { font-size: 16px; color: $testo_2; }
+QFrame#ToolRail QPushButton:checked { background: $sel; color: $testo; border-color: $accento; }
+QFrame#TopBar { background: $bg; border-bottom: 1px solid $linea; }
+QFrame#Band { background: $bg; border-top: 1px solid $linea; }
+QFrame#SidePanel { background: $bg; border-left: 1px solid $linea; }
 QFrame#ImportBar { background: $superficie; border-top: 1px solid $linea_forte; }
 QFrame#Banner { background: $superficie; border: 1px solid $linea; border-radius: ${r_m}px; }
 QLabel#Muted { color: $testo_2; font-size: ${fs_s}px; }

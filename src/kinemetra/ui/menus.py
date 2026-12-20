@@ -38,6 +38,10 @@ def build_menus(win) -> None:
     act(m, "Più veloce", ["]"], lambda: win.transport.set_speed_index(1))
     act(m, "Cambia vista (video, scheletro, affiancati)", ["V"], win.transport.cycle_view)
     act(m, "Ripeti tra inizio e fine", ["L"], win.toggle_loop)
+    st = win.menuBar().addMenu("&Strumenti")
+    for i, (name, keys) in enumerate((("Tagli", "Ctrl+1"), ("Analisi", "Ctrl+2"), ("Correggi", "Ctrl+3"),
+                                      ("Bilanciere", "Ctrl+4"), ("Aspetto", "Ctrl+5"))):
+        act(st, name, [keys], lambda k=i: win.toggle_tool(k))
     z = win.menuBar().addMenu("&Vista")
     act(z, "Ingrandisci (rotella sul video)", ["Ctrl++", "Ctrl+="], lambda: win.view.zoom_by(1.5))
     act(z, "Riduci", ["Ctrl+-"], lambda: win.view.zoom_by(1 / 1.5))

@@ -212,3 +212,26 @@ def test_window_opens_outside_video_through_bar_then_editor(tmp_path, clip):
     win.toggle_library()
     assert win.stack.currentWidget() is win.library and len(win.library.grid.cards) == 1
     win.player.close()
+
+
+def test_home_button_and_tool_rail_structure(tmp_path):
+    from kinemetra.ui.main_window import MainWindow
+    win = MainWindow()
+    assert win.menuBar().cornerWidget(Qt.Corner.TopLeftCorner) is win.home_btn
+    assert win.stack.currentWidget() is win.editor_room and win.current_panel() is None    # pannello chiuso di base
+    win.home_btn.click()
+    assert win.stack.currentWidget() is win.library
+    win.home_btn.click()
+    assert win.stack.currentWidget() is win.editor_room
+    for i, panel in enumerate((win.panel, win.analysis_panel, win.correct_panel, win.bar_panel, win.appearance)):
+        win.toggle_tool(i)
+        assert win.current_panel() is panel and win.editor.rail.buttons[i].isChecked()
+    win.toggle_tool(4)                                                  # stesso strumento: chiude
+    assert win.current_panel() is None and not any(b.isChecked() for b in win.editor.rail.buttons)
+    win.show_panel(win.panel)
+    win.cancel_pick()                                                   # Esc senza scelte in corso: chiude il pannello
+    assert win.current_panel() is None
+    win.editor.rail.buttons[1].click()                                  # dalla rail
+    assert win.current_panel() is win.analysis_panel
+    win.editor.rail.buttons[1].click()
+    assert win.current_panel() is None

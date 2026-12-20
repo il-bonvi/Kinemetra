@@ -121,14 +121,13 @@ def test_interpolate_needs_correction_in_this_frame(win, clip):  # noqa: F811
 
 @needs_ffmpeg
 def test_editing_follows_the_tab_and_needs_an_analysis(win, clip):  # noqa: F811
-    idx = win.tabs.indexOf(win.tabs.widget(2))                          # Tagli, Analisi, Correggi
-    win.tabs.setCurrentIndex(idx)
+    win.show_panel(win.correct_panel)
     assert not win.view.editor.enabled                                  # senza analisi non si modifica
     _analyzed(win, clip)
-    win.tabs.setCurrentIndex(0)
-    win.tabs.setCurrentIndex(idx)
+    win.show_panel(win.panel)
+    win.show_panel(win.correct_panel)
     assert win.view.editor.enabled and win.correct_panel.edit.isChecked()
-    win.tabs.setCurrentIndex(0)
+    win.close_panel()                                                   # pannello chiuso: niente trascinamento
     assert not win.view.editor.enabled
 
 

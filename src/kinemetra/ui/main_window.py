@@ -5,8 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from PySide6.QtCore import QSettings, Qt
-from PySide6.QtWidgets import (QFileDialog, QHBoxLayout, QMainWindow, QProgressBar, QScrollArea,
-                               QStackedWidget, QTabWidget, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import QFileDialog, QMainWindow, QProgressBar, QVBoxLayout, QWidget
 
 from kinemetra.ingest import ingest, trim
 from kinemetra.ui import appearance_link as link
@@ -19,9 +18,12 @@ from kinemetra.ui.bar_graph import BarGraph
 from kinemetra.ui.bar_panel import BarPanel
 from kinemetra.ui.correct_controller import CorrectController
 from kinemetra.ui.correct_panel import CorrectPanel
+from kinemetra.ui.editor_view import EditorView
+from kinemetra.ui.fade_stack import FadeStack
 from kinemetra.ui.graph import AngleGraph
 from kinemetra.ui.import_bar import ImportBar
 from kinemetra.ui.jobs import JobMixin
+from kinemetra.ui.kit import Button
 from kinemetra.ui.library_view import LibraryView
 from kinemetra.ui.menus import build_menus
 from kinemetra.ui.player import PlayerController
@@ -58,33 +60,22 @@ class MainWindow(JobMixin, QMainWindow):
         self.correct_panel = CorrectPanel()
         self.bar_graph, self.bar_panel = BarGraph(), BarPanel()
         self.bar_graph.hide()
-        tabs = QTabWidget()
         self.appearance = AppearancePanel()
-        for widget, title in ((self.panel, "Tagli"), (self.analysis_panel, "Analisi"),
-                              (self.correct_panel, "Correggi"), (self.bar_panel, "Bilanciere")):
-            tabs.addTab(scrollable(widget), title)       # schede alte: scorrono, non allungano la finestra
-        tabs.addTab(self.appearance, "Aspetto")          # scorre da sé, con «Esporta» fisso in basso
         self.appearance.export_requested.connect(self.export_annotated)
-        tabs.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        tabs.setMinimumWidth(300)
-        self.tabs = tabs
-        left = QVBoxLayout()
-        left.addWidget(self.view, 3)
-        left.addWidget(self.graph, 1)
-        left.addWidget(self.bar_graph, 1)
-        left.addWidget(self.timeline)
-        left.addWidget(self.transport)
-        root = QHBoxLayout()
-        root.addLayout(left, 1)
-        root.addWidget(tabs)
-        editor = QWidget()
-        editor.setLayout(root)
+        tools = [("✂", "Tagli", "Ctrl+1", self.panel, scrollable(self.panel)),
+                 ("◉", "Analisi", "Ctrl+2", self.analysis_panel, scrollable(self.analysis_panel)),
+                 ("✎", "Correggi", "Ctrl+3", self.correct_panel, scrollable(self.correct_panel)),
+                 ("⌖", "Bilanciere", "Ctrl+4", self.bar_panel, scrollable(self.bar_panel)),
+                 ("◐", "Aspetto", "Ctrl+5", self.appearance, self.appearance)]   # schede alte: scorrono
+        self.editor = EditorView(self.view, self.graph, self.bar_graph, self.timeline, self.transport, tools)
+        self.side = self.editor.side
+        self.editor.topbar.export_btn.clicked.connect(lambda _c=False: self.export_annotated())
         self.library, self.import_bar = LibraryView(), ImportBar()
-        self.stack = QStackedWidget()                 # le due stanze: Libreria ⇄ Editor
+        self.stack = FadeStack()                      # le due stanze: Libreria ⇄ Editor
         self.stack.addWidget(self.library)
-        self.stack.addWidget(editor)
-        self.stack.setCurrentWidget(editor)
-        self.editor_room = editor
+        self.stack.addWidget(self.editor)
+        self.stack.setCurrentWidget(self.editor)
+        self.editor_room = self.editor
         central = QWidget()
         col = QVBoxLayout(central)
         col.setContentsMargins(0, 0, 0, 0)
@@ -92,6 +83,11 @@ class MainWindow(JobMixin, QMainWindow):
         col.addWidget(self.stack, 1)
         col.addWidget(self.import_bar)                # in basso, sopra entrambe le stanze
         self.setCentralWidget(central)
+        self.home_btn = Button("⌂  Home", "ghost", tip="Torna alla Libreria (Ctrl+L)")
+        self.home_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.home_btn.clicked.connect(lambda _c=False: self.toggle_library())
+        self.menuBar().setCornerWidget(self.home_btn, Qt.Corner.TopLeftCorner)
+        self.context_of = None                        # l'app lo imposta: percorso → «Atleta · data · alzata»
         self.busy = QProgressBar()
         self.busy.setRange(0, 0)
         self.busy.setMaximumWidth(180)
@@ -111,8 +107,8 @@ class MainWindow(JobMixin, QMainWindow):
         self.bar.seek_requested.connect(lambda i: (self.player.pause(), self.player.seek(i)))
         self.bar.state_changed.connect(self._update_graphs)
         self.analysis.result_changed.connect(self._update_graphs)
-        tabs.currentChanged.connect(lambda _i: self._update_graphs())
-        tabs.currentChanged.connect(                      # nella scheda Correggi i punti si trascinano
+        self.side.currentChanged.connect(lambda _i: self._update_graphs())
+        self.side.currentChanged.connect(                 # con lo strumento Correggi aperto i punti si trascinano
             lambda _i: self.correct.set_editing(self.current_panel() is self.correct_panel))
         build_menus(self)
         self._connect()
@@ -149,26 +145,26 @@ class MainWindow(JobMixin, QMainWindow):
             cfg.setValue("last_dir", str(Path(path).parent))
             self.open_path(path)
 
-    def current_panel(self) -> QWidget:
-        """Il pannello della scheda aperta (dentro l'area scorrevole, se c'è)."""
-        return self._panel_at(self.tabs.currentIndex())
-
-    def _panel_at(self, i: int) -> QWidget:
-        w = self.tabs.widget(i)
-        return w.widget() if isinstance(w, QScrollArea) else w
+    def current_panel(self) -> QWidget | None:
+        """Il pannello dello strumento aperto, o None se il pannello laterale è chiuso."""
+        return self.editor.current_panel()
 
     def show_panel(self, panel: QWidget) -> None:
-        for i in range(self.tabs.count()):
-            if self._panel_at(i) is panel:
-                self.tabs.setCurrentIndex(i)
+        self.editor.show_tool(self.editor.panels.index(panel))
+
+    def toggle_tool(self, i: int) -> None:
+        self.editor.toggle_tool(i)
+
+    def close_panel(self) -> None:
+        self.side.close()
 
     def show_library(self) -> None:
         self.player.pause()
         self.library.refresh()
-        self.stack.setCurrentWidget(self.library)
+        self.stack.fade_to(self.library)
 
     def show_editor(self) -> None:
-        self.stack.setCurrentWidget(self.editor_room)
+        self.stack.fade_to(self.editor_room)
 
     def toggle_library(self) -> None:
         (self.show_editor if self.stack.currentWidget() is self.library else self.show_library)()
@@ -205,6 +201,7 @@ class MainWindow(JobMixin, QMainWindow):
         self.panel.set_enabled(True)
         self._refresh()
         self.setWindowTitle(f"Kinemetra — {self.working.name}")
+        self.editor.topbar.set_context(self.context_of(str(self.working)) if self.context_of else self.working.name)
         link.load_look(self)          # per ultimo: un problema dell'aspetto non deve fermare l'apertura
         state = "riutilizzato" if res.reused else "convertito"
         self.statusBar().showMessage(f"{self.working.name}: {o.width}x{o.height}, {o.fps:g} fps, "
@@ -227,8 +224,12 @@ class MainWindow(JobMixin, QMainWindow):
         self.graph.setVisible(not on_bar and self.analysis.result is not None)
 
     def cancel_pick(self) -> None:
+        """Esc: annulla una scelta in corso; se non ce n'è, chiude il pannello degli strumenti."""
+        picking = self.view.picking
         self.analysis.cancel_pick()
         self.bar.cancel()
+        if not picking:
+            self.close_panel()
 
     def _refresh(self) -> None:
         p = self.player
