@@ -18,7 +18,7 @@ def run(video: str | None = None) -> int:
     errors.install(win)
     if not video:
         win.show_library()
-    win.show()
+    win.showMaximized()
     if video:
         win.open_path(video)
     return app.exec()

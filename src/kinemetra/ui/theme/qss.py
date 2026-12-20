@@ -114,9 +114,16 @@ QPushButton[variant="chip"] { background: transparent; color: $testo_2; border: 
 QPushButton[variant="chip"]:hover { background: $hover; color: $testo; }
 QPushButton[variant="chip"]:checked { background: $sel; color: $testo; border-color: $accento; }
 
+QLabel#Hud { background: rgba(20,19,18,170); color: #ebe6dc; border-radius: ${r_s}px; padding: 4px 8px; }
+QFrame#ContextBar { background: $superficie; border: 1px solid $linea_forte; border-radius: ${r_l}px; }
+QLabel[step="done"] { color: $ok; }
+QLabel[step="review"] { color: $attenzione; }
+QFrame#Palette { background: $superficie; border: 1px solid $linea_forte; border-radius: ${r_l}px; }
+QFrame#Palette QListWidget { border: none; background: transparent; }
 QFrame#ToolRail { background: $bg; border-right: 1px solid $linea; }
-QFrame#ToolRail QPushButton { font-size: 16px; color: $testo_2; }
-QFrame#ToolRail QPushButton:checked { background: $sel; color: $testo; border-color: $accento; }
+QFrame#ToolRail QPushButton { padding: 0; border-radius: ${r_m}px; min-width: 46px; max-width: 46px;
+                              min-height: 46px; max-height: 46px; }
+QFrame#ToolRail QPushButton:checked { background: $sel; border-color: $accento; }
 QFrame#TopBar { background: $bg; border-bottom: 1px solid $linea; }
 QFrame#Band { background: $bg; border-top: 1px solid $linea; }
 QFrame#SidePanel { background: $bg; border-left: 1px solid $linea; }

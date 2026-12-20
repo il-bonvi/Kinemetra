@@ -39,10 +39,19 @@ def build_menus(win) -> None:
     act(m, "Cambia vista (video, scheletro, affiancati)", ["V"], win.transport.cycle_view)
     act(m, "Ripeti tra inizio e fine", ["L"], win.toggle_loop)
     st = win.menuBar().addMenu("&Strumenti")
+    act(st, "Palette dei comandi…", ["Ctrl+P"], win.palette.open)
     for i, (name, keys) in enumerate((("Tagli", "Ctrl+1"), ("Analisi", "Ctrl+2"), ("Correggi", "Ctrl+3"),
                                       ("Bilanciere", "Ctrl+4"), ("Aspetto", "Ctrl+5"))):
         act(st, name, [keys], lambda k=i: win.toggle_tool(k))
+    home = QAction("⌂  Home", win)         # voce della barra, prima di File: stessa altezza delle altre
+    home.setToolTip("Torna alla Libreria")
+    home.triggered.connect(lambda _=False: win.go_home())
+    win.home_action = home
+    bar = win.menuBar()
+    bar.insertAction(bar.actions()[0], home)
     z = win.menuBar().addMenu("&Vista")
+    act(z, "Schermo intero", ["F11"], win.toggle_fullscreen)
+    act(z, "Mostra/nascondi dati sul video", ["H"], win.toggle_hud)
     act(z, "Ingrandisci (rotella sul video)", ["Ctrl++", "Ctrl+="], lambda: win.view.zoom_by(1.5))
     act(z, "Riduci", ["Ctrl+-"], lambda: win.view.zoom_by(1 / 1.5))
     act(z, "Video intero", ["Ctrl+0"], win.view.reset_zoom)

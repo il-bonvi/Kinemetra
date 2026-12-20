@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import QSettings, Qt
+from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QFileDialog, QMainWindow, QProgressBar, QVBoxLayout, QWidget
 
 from kinemetra.ingest import ingest, trim
@@ -18,12 +18,13 @@ from kinemetra.ui.bar_graph import BarGraph
 from kinemetra.ui.bar_panel import BarPanel
 from kinemetra.ui.correct_controller import CorrectController
 from kinemetra.ui.correct_panel import CorrectPanel
+from kinemetra.ui.command_palette import CommandPalette
+from kinemetra.ui.video_overlays import ContextBar, Hud
 from kinemetra.ui.editor_view import EditorView
 from kinemetra.ui.fade_stack import FadeStack
 from kinemetra.ui.graph import AngleGraph
 from kinemetra.ui.import_bar import ImportBar
 from kinemetra.ui.jobs import JobMixin
-from kinemetra.ui.kit import Button
 from kinemetra.ui.library_view import LibraryView
 from kinemetra.ui.menus import build_menus
 from kinemetra.ui.player import PlayerController
@@ -62,11 +63,11 @@ class MainWindow(JobMixin, QMainWindow):
         self.bar_graph.hide()
         self.appearance = AppearancePanel()
         self.appearance.export_requested.connect(self.export_annotated)
-        tools = [("✂", "Tagli", "Ctrl+1", self.panel, scrollable(self.panel)),
-                 ("◉", "Analisi", "Ctrl+2", self.analysis_panel, scrollable(self.analysis_panel)),
-                 ("✎", "Correggi", "Ctrl+3", self.correct_panel, scrollable(self.correct_panel)),
-                 ("⌖", "Bilanciere", "Ctrl+4", self.bar_panel, scrollable(self.bar_panel)),
-                 ("◐", "Aspetto", "Ctrl+5", self.appearance, self.appearance)]   # schede alte: scorrono
+        tools = [("cut", "Tagli", "Ctrl+1", self.panel, self.panel),
+                 ("analysis", "Analisi", "Ctrl+2", self.analysis_panel, scrollable(self.analysis_panel)),
+                 ("correct", "Correggi", "Ctrl+3", self.correct_panel, scrollable(self.correct_panel)),
+                 ("barbell", "Bilanciere", "Ctrl+4", self.bar_panel, scrollable(self.bar_panel)),
+                 ("appearance", "Aspetto", "Ctrl+5", self.appearance, self.appearance)]   # schede alte: scorrono
         self.editor = EditorView(self.view, self.graph, self.bar_graph, self.timeline, self.transport, tools)
         self.side = self.editor.side
         self.editor.topbar.export_btn.clicked.connect(lambda _c=False: self.export_annotated())
@@ -83,10 +84,6 @@ class MainWindow(JobMixin, QMainWindow):
         col.addWidget(self.stack, 1)
         col.addWidget(self.import_bar)                # in basso, sopra entrambe le stanze
         self.setCentralWidget(central)
-        self.home_btn = Button("⌂  Home", "ghost", tip="Torna alla Libreria (Ctrl+L)")
-        self.home_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.home_btn.clicked.connect(lambda _c=False: self.toggle_library())
-        self.menuBar().setCornerWidget(self.home_btn, Qt.Corner.TopLeftCorner)
         self.context_of = None                        # l'app lo imposta: percorso → «Atleta · data · alzata»
         self.busy = QProgressBar()
         self.busy.setRange(0, 0)
@@ -110,6 +107,8 @@ class MainWindow(JobMixin, QMainWindow):
         self.side.currentChanged.connect(lambda _i: self._update_graphs())
         self.side.currentChanged.connect(                 # con lo strumento Correggi aperto i punti si trascinano
             lambda _i: self.correct.set_editing(self.current_panel() is self.correct_panel))
+        self.palette = CommandPalette(self)
+        self._setup_overlays()
         build_menus(self)
         self._connect()
         self.statusBar().showMessage("Apri un video (Ctrl+O) o trascinalo qui.")
@@ -166,6 +165,14 @@ class MainWindow(JobMixin, QMainWindow):
     def show_editor(self) -> None:
         self.stack.fade_to(self.editor_room)
 
+    def go_home(self) -> None:
+        """Il tasto Home: porta alla Libreria; se ci sei già non fa niente."""
+        if self.stack.currentWidget() is not self.library:
+            self.show_library()
+
+    def toggle_fullscreen(self) -> None:
+        self.showNormal() if self.isFullScreen() else self.showFullScreen()
+
     def toggle_library(self) -> None:
         (self.show_editor if self.stack.currentWidget() is self.library else self.show_library)()
 
@@ -208,8 +215,71 @@ class MainWindow(JobMixin, QMainWindow):
                                      f"{o.n_frames} frame ({state}).")
 
     # --- stato -------------------------------------------------------------------------
+    def _setup_overlays(self) -> None:
+        self.hud, self.ctx_bar = Hud(self.view), ContextBar(self.view)
+        self.hud.set_enabled_hud(str(QSettings("Kinemetra", "Kinemetra").value("hud", "1")) == "1")
+        self._conf = self._pend = 0
+        top = self.editor.topbar
+        top.palette_clicked.connect(self.palette.open)
+        top.primary_clicked.connect(self._primary)
+        self.view.resized.connect(self.ctx_bar.place)
+        self.ctx_bar.action.connect(self._ctx_action)
+        self.correct.reviewed_changed.connect(self._on_reviewed)
+        self.analysis.result_changed.connect(self._update_progress)
+        self.side.currentChanged.connect(lambda _i: self._update_context_bar())
+        self.view.zoom_changed.connect(lambda _z: self._update_hud())
+        self.transport.speed_changed.connect(lambda _s: self._update_hud())
+        self.transport.view_changed.connect(lambda _m: self._update_hud())
+        self._update_progress()
+
+    def toggle_hud(self) -> None:
+        on = not self.hud.shown_by_user
+        QSettings("Kinemetra", "Kinemetra").setValue("hud", "1" if on else "0")
+        self.hud.set_enabled_hud(on)
+
+    def _update_hud(self) -> None:
+        p = self.player
+        if not self.working or not p.n_frames:
+            self.hud.set_info("")
+            self.hud.hide()
+            return
+        i = p.index if hasattr(p, "index") else 0
+        self.hud.set_info(f"{format_time(i, p.fps)}  ·  frame {i + 1}/{p.n_frames}  ·  {self.player.speed:g}x"
+                          f"  ·  {self.view.view_mode}")
+        self.hud.setVisible(self.hud.shown_by_user)
+
+    def _on_reviewed(self, conf, pend) -> None:
+        self._conf, self._pend = len(conf), len(pend)
+        self._update_progress()
+        self._update_context_bar()
+
+    def _update_progress(self) -> None:
+        self.editor.topbar.set_progress(bool(self.working), self.analysis.result is not None, self._conf, self._pend)
+
+    def _update_context_bar(self) -> None:
+        on = (self.current_panel() is self.correct_panel and self.correct.corr is not None
+              and self.view.editor.enabled)
+        self.ctx_bar.setVisible(on)
+        if on:
+            self.ctx_bar.place()
+
+    def _ctx_action(self, key: str) -> None:
+        c = self.correct
+        {"confirm": c.confirm_toggle, "restore": c.restore_point, "interp": c.interpolate_prev,
+         "undo": c.undo, "redo": c.redo}[key]()
+
+    def _primary(self, key: str) -> None:
+        if key == "analyze":
+            self.show_panel(self.analysis_panel)
+            self.analysis.analyze()
+        elif key == "confirm":
+            self.show_panel(self.correct_panel)
+        elif key == "export":
+            self.export_annotated()
+
     def _on_frame(self, i: int, frame) -> None:
         self.view.set_frame(frame)
+        self._update_hud()
         self.timeline.set_position(i)
         p = self.player
         self.transport.set_time(f"frame {i + 1}/{p.n_frames}   {format_time(i, p.fps)}")

@@ -1,11 +1,16 @@
-"""Casella delle velocita': scegli dalla lista o scrivi un valore (es. 0,35); i tuoi valori restano."""
+"""Selettore delle velocità: una lista da cui scegliere; in fondo «Personalizzata…» per scrivere un valore (es. 0,35).
+
+Non resta mai in modifica: scegliendo «Personalizzata…» compare un campo, che si chiude con Invio, con Esc o
+cliccando altrove. I valori personalizzati restano poi nella lista."""
 
 from __future__ import annotations
 
-from PySide6.QtCore import Signal
-from PySide6.QtWidgets import QComboBox
+from PySide6.QtCore import QEvent, Qt, QTimer, Signal
+from PySide6.QtWidgets import QApplication, QComboBox
 
 from kinemetra.ui import speeds
+
+CUSTOM = "Personalizzata…"
 
 
 class SpeedCombo(QComboBox):
@@ -13,22 +18,22 @@ class SpeedCombo(QComboBox):
 
     def __init__(self, value: float = 1.0, parent=None) -> None:
         super().__init__(parent)
-        self.setEditable(True)
         self.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
-        self.setFixedWidth(84)
-        self.setToolTip(f"Velocità: scegli o scrivi un valore da {speeds.fmt(speeds.MIN)} a "
-                        f"{speeds.fmt(speeds.MAX)} (es. 0,35). I valori scritti restano nella lista.")
+        self.setFixedWidth(100)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)       # così le scorciatoie da tastiera restano al video
+        self.setToolTip(f"Velocità da {speeds.fmt(speeds.MIN)} a {speeds.fmt(speeds.MAX)}: scegli dalla lista "
+                        f"o usa «{CUSTOM}» per scriverne una (es. 0,35).")
         self._values: list[float] = []
         self._value = 1.0
         self._fill(speeds.load(), value)
-        self.activated.connect(lambda i: self._set(self._values[i]))
-        self.lineEdit().editingFinished.connect(self._typed)
+        self.activated.connect(self._chosen)
 
     def _fill(self, values: list[float], current: float) -> None:
         self._values = values
         self.blockSignals(True)
         self.clear()
         self.addItems([speeds.fmt(v) for v in values])
+        self.addItem(CUSTOM)
         self.blockSignals(False)
         self._select(current)
 
@@ -43,19 +48,57 @@ class SpeedCombo(QComboBox):
             self._select(v)
             self.value_changed.emit(v)
 
+    def _chosen(self, i: int) -> None:
+        if i < len(self._values):
+            self._set(self._values[i])
+        else:
+            self._begin_custom()
+
+    # --- valore scritto a mano -----------------------------------------------------------
+    def _begin_custom(self) -> None:
+        self._select(self._value)
+        self.setEditable(True)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        edit = self.lineEdit()
+        edit.clear()
+        edit.setPlaceholderText("es. 0,35")
+        edit.returnPressed.connect(self._typed)
+        edit.installEventFilter(self)
+        QApplication.instance().installEventFilter(self)  # i pulsanti senza focus non tolgono il focus: si guarda il clic
+        edit.setFocus()
+
+    def eventFilter(self, obj, ev) -> bool:
+        if self.isEditable() and ev.type() == QEvent.Type.MouseButtonPress:
+            w = QApplication.widgetAt(ev.globalPosition().toPoint())
+            if w is None or not (w is self or self.isAncestorOf(w)):
+                QTimer.singleShot(0, self._end_custom)
+        if obj is self.lineEdit() and self.isEditable():
+            if ev.type() == QEvent.Type.FocusOut or (ev.type() == QEvent.Type.KeyPress and ev.key() == Qt.Key.Key_Escape):
+                QTimer.singleShot(0, self._end_custom)
+        return super().eventFilter(obj, ev)
+
     def _typed(self) -> None:
         v = speeds.parse(self.lineEdit().text())
-        if v is None:                                   # non valido: torna al valore attuale
-            self._select(self._value)
-            self.lineEdit().clearFocus()
-            return
-        if v not in self._values:
-            self._fill(speeds.merged(self._values, v), v)
-            speeds.save_custom(self._values)
-        self._set(v)
-        self._select(v)
-        self.lineEdit().clearFocus()                    # cosi' tornano le scorciatoie da tastiera
+        if v is not None:
+            changed = v != self._value
+            if v not in self._values:
+                self._fill(speeds.merged(self._values, v), v)
+                speeds.save_custom(self._values)
+            self._select(v)
+            if changed:
+                self.value_changed.emit(v)
+        QTimer.singleShot(0, self._end_custom)            # invalido: torna al valore di prima
 
+    def _end_custom(self) -> None:
+        if not self.isEditable():
+            return
+        QApplication.instance().removeEventFilter(self)
+        self.setEditable(False)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.clearFocus()
+        self._select(self._value)
+
+    # --- uso da fuori --------------------------------------------------------------------
     def value(self) -> float:
         return self._value
 
@@ -69,5 +112,5 @@ class SpeedCombo(QComboBox):
         i = max(0, min(len(self._values) - 1, self._values.index(self._value) + delta))
         self._set(self._values[i])
 
-    def wheelEvent(self, e) -> None:       # la rotella non cambia la velocita' per sbaglio
+    def wheelEvent(self, e) -> None:       # la rotella non cambia la velocità per sbaglio
         e.ignore()

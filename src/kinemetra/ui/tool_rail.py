@@ -3,9 +3,10 @@ di lavoro (Tagli, Analisi, Correggi, Bilanciere, Aspetto); un clic sull'icona at
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtWidgets import QFrame, QPushButton, QVBoxLayout
 
+from kinemetra.ui import icons
 from kinemetra.ui.kit.button import set_variant
 
 
@@ -13,16 +14,19 @@ class ToolRail(QFrame):
     picked = Signal(int)                      # indice dello strumento; -1 = chiudi il pannello
 
     def __init__(self, tools: list[tuple[str, str, str]], parent=None) -> None:
-        """`tools`: (glifo, nome, scorciatoia) per ciascuno."""
+        """`tools`: (nome dell'icona, nome, scorciatoia) per ciascuno."""
         super().__init__(parent)
         self.setObjectName("ToolRail")
-        self.setFixedWidth(46)
+        self.setFixedWidth(60)
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(6, 8, 6, 8)
-        lay.setSpacing(4)
+        lay.setContentsMargins(7, 10, 7, 10)
+        lay.setSpacing(6)
         self.buttons: list[QPushButton] = []
-        for i, (glyph, name, keys) in enumerate(tools):
-            b = QPushButton(glyph)
+        for i, (icon_name, name, keys) in enumerate(tools):
+            b = QPushButton()
+            b.setIcon(icons.icon(icon_name, 28))
+            b.setIconSize(QSize(28, 28))
+            b.setFixedSize(46, 46)
             set_variant(b, "icon")
             b.setCheckable(True)
             b.setFocusPolicy(Qt.FocusPolicy.NoFocus)

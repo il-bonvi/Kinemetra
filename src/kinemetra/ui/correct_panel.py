@@ -4,8 +4,10 @@ from __future__ import annotations
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QColor
-from PySide6.QtWidgets import (QCheckBox, QGroupBox, QHBoxLayout, QLabel, QListWidget, QListWidgetItem,
+from PySide6.QtWidgets import (QCheckBox, QHBoxLayout, QLabel, QListWidget, QListWidgetItem,
                                QPushButton, QVBoxLayout, QWidget)
+
+from kinemetra.ui.kit import Section
 
 _PART = {"shoulder": "spalla", "elbow": "gomito", "wrist": "polso", "hip": "anca", "knee": "ginocchio",
          "ankle": "caviglia", "heel": "tallone", "toe": "punta del piede"}
@@ -47,8 +49,8 @@ class CorrectPanel(QWidget):
         hint.setWordWrap(True)
         lay.addWidget(hint)
 
-        frame = QGroupBox("Frame corrente")
-        fl = QVBoxLayout(frame)
+        frame = Section("Frame corrente")
+        fl = frame.body_layout
         self.status = QLabel("—")
         self.status.setWordWrap(True)
         fl.addWidget(self.status)
@@ -62,8 +64,8 @@ class CorrectPanel(QWidget):
         fl.addLayout(row)
         lay.addWidget(frame)
 
-        point = QGroupBox("Punto scelto")
-        pl = QVBoxLayout(point)
+        point = Section("Punto scelto")
+        pl = point.body_layout
         self.point = QLabel("Nessuno: clicca un punto sul video.")
         self.point.setWordWrap(True)
         pl.addWidget(self.point)
@@ -83,8 +85,8 @@ class CorrectPanel(QWidget):
         pl.addLayout(row2)
         lay.addWidget(point)
 
-        span = QGroupBox("Stesso punto su un intervallo (A–B)")
-        sl = QVBoxLayout(span)
+        span = Section("Stesso punto su un intervallo (A–B)", opened=False)
+        sl = span.body_layout
         self.ends = QLabel("")
         self.ends.setWordWrap(True)
         sl.addWidget(self.ends)
@@ -116,8 +118,8 @@ class CorrectPanel(QWidget):
         row3.addWidget(self.undo)
         row3.addWidget(self.redo)
         lay.addLayout(row3)
-        reviewed = QGroupBox("Frame rivisti")
-        rl = QVBoxLayout(reviewed)
+        reviewed = Section("Frame rivisti")
+        rl = reviewed.body_layout
         nav = QHBoxLayout()
         self.prev = self._button("◀ Precedente  [Ctrl+←]", None, "Salta al frame rivisto prima di questo")
         self.prev.clicked.connect(lambda _=False: self.neighbor_requested.emit(-1))
@@ -127,7 +129,7 @@ class CorrectPanel(QWidget):
         nav.addWidget(self.next)
         rl.addLayout(nav)
         self.frames = QListWidget()
-        self.frames.setMaximumHeight(150)
+        self.frames.setMinimumHeight(150)
         self.frames.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.frames.itemClicked.connect(lambda it: self.frame_requested.emit(it.data(Qt.ItemDataRole.UserRole)))
         self.confirm_pending = self._button("Conferma tutti i frame da confermare", self.confirm_pending_requested,
@@ -135,6 +137,8 @@ class CorrectPanel(QWidget):
         rl.addWidget(self.confirm_pending)
         rl.addWidget(self.frames)
         lay.addWidget(reviewed)
+        lay.removeWidget(reviewed)                  # i frame da rivedere sono il contenuto principale: in alto
+        lay.insertWidget(2, reviewed)
         self.summary = QLabel("")
         self.summary.setWordWrap(True)
         lay.addWidget(self.summary)

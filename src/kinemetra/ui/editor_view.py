@@ -14,7 +14,7 @@ from kinemetra.ui.tool_rail import ToolRail
 class EditorView(QWidget):
     def __init__(self, view, graph, bar_graph, timeline, transport,
                  tools: list[tuple[str, str, str, QWidget, QWidget]], parent=None) -> None:
-        """`tools`: (glifo, nome, scorciatoia, pannello, contenitore da mostrare) per ciascuno strumento."""
+        """`tools`: (nome dell'icona, nome, scorciatoia, pannello, contenitore da mostrare) per ciascuno strumento."""
         super().__init__(parent)
         self.panels = [t[3] for t in tools]
         self.topbar = TopBar()
@@ -38,8 +38,8 @@ class EditorView(QWidget):
         self.split.setChildrenCollapsible(False)
         self.split.addWidget(center)
         self.side = SidePanel(self.split)
-        for _g, name, _k, _p, container in tools:
-            self.side.add(container, name)
+        for _g, name, _k, panel, container in tools:
+            self.side.add(container, name, panel)
         self.split.addWidget(self.side)
         self.split.setStretchFactor(0, 1)
         self.split.setStretchFactor(1, 0)

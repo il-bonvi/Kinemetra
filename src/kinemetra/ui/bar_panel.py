@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QDoubleSpinBox, QFormLayout, QHBoxLayout, QLabel,
+from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QDoubleSpinBox, QHBoxLayout, QLabel,
                                QPushButton, QRadioButton, QTableWidget, QTableWidgetItem,
                                QVBoxLayout, QWidget)
 
 from kinemetra.barbell.metrics import BarMetrics
+from kinemetra.ui.kit import Section
 
 ROWS = ["Escursione verticale", "Escursione orizzontale", "Percorso", "Durata della salita",
         "Velocità media in salita", "Velocità di picco in salita", "Velocità di picco in discesa"]
@@ -56,11 +57,11 @@ class BarPanel(QWidget):
         self.mm_ref = self._mm(1000.0)
         self._mark = self._btn("Segna i due punti", self.scale_pick_requested.emit,
                                "Clicca due punti su una lunghezza nota (stesso piano del bilanciere)")
-        form = QFormLayout()
-        form.addRow(self.by_plate, self.mm_plate)
-        form.addRow(self.by_points, self.mm_ref)
-        form.addRow("", self._mark)
-        lay.addLayout(form)
+        scale = Section("Scala")
+        scale.form.addRow(self.by_plate, self.mm_plate)
+        scale.form.addRow(self.by_points, self.mm_ref)
+        scale.form.addRow("", self._mark)
+        lay.addWidget(scale)
         for w in (self.by_plate, self.by_points):
             w.toggled.connect(lambda _c: self.scale_changed.emit())
         self.scale_label = QLabel("")
@@ -78,9 +79,11 @@ class BarPanel(QWidget):
         for i, name in enumerate(ROWS):
             self.table.setItem(i, 0, QTableWidgetItem(name))
             self.table.setItem(i, 1, QTableWidgetItem(""))
-        lay.addWidget(self.table)
+        metrics = Section("Metriche")
+        metrics.add(self.table)
         self._csv = self._btn("Esporta CSV  [Ctrl+Maiusc+B]", self.csv_requested.emit, "")
-        lay.addWidget(self._csv)
+        metrics.add(self._csv)
+        lay.addWidget(metrics)
         note = QLabel("Misure 2D nel piano dell'immagine: valide con camera ferma e perpendicolare "
                       "al piano dell'alzata. Salita = dal punto più basso al più alto che segue.")
         note.setWordWrap(True)

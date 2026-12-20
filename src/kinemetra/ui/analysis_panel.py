@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFormLayout
 
 from kinemetra.angles import list_presets
 from kinemetra.device import set_preference
+from kinemetra.ui.kit import Section
 from kinemetra.workflow import Extremes
 
 SIDES = [("Come il preset", None), ("Vicino alla camera", "auto"), ("Sinistro", "left"),
@@ -76,18 +77,22 @@ class AnalysisPanel(QWidget):
         self.device.currentIndexChanged.connect(self._device_changed)
         self.skeleton = QCheckBox("Mostra scheletro sul video")
         self.skeleton.setChecked(True)
-        form.addRow("Preset", self.preset)
-        form.addRow("Lato", self.side)
-        form.addRow("Atleta rivolto a", self.facing)
-        form.addRow(self.clinical)
+        form.addRow("Preset", self.preset)                    # le scelte che cambiano di più, in vista
         form.addRow("Modello posa", self.model)
-        form.addRow("Calcolo modelli", self.device)
-        form.addRow(self.filter_on, self.cutoff)
+        lay.addLayout(form)
+        adv = Section("Avanzate", opened=False)               # il resto, chiuso finché non serve
+        adv.form.addRow("Lato", self.side)
+        adv.form.addRow("Atleta rivolto a", self.facing)
+        adv.form.addRow(self.clinical)
+        adv.form.addRow("Calcolo modelli", self.device)
+        adv.form.addRow(self.filter_on, self.cutoff)
+        lay.addWidget(adv)
         self.show_angles = QCheckBox("Mostra angoli sul video  [D]")
         self.show_angles.setChecked(True)
-        form.addRow(self.skeleton)
-        form.addRow(self.show_angles)
-        lay.addLayout(form)
+        view = Section("Sul video")
+        view.form.addRow(self.skeleton)
+        view.form.addRow(self.show_angles)
+        lay.addWidget(view)
         for w in (self.preset, self.side, self.facing):
             w.currentIndexChanged.connect(lambda _=0: self.params_changed.emit())
         for w in (self.clinical, self.filter_on):

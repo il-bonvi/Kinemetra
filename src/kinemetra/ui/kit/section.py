@@ -38,6 +38,10 @@ class Section(QWidget):
         self.head.setChecked(opened)
         self._set_state(opened)
 
+    @property
+    def body_layout(self) -> QVBoxLayout:
+        return self._body_layout
+
     def add(self, widget: QWidget) -> None:
         self._body_layout.addWidget(widget)
 

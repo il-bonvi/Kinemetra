@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QPushButton, QWidget
 
-from kinemetra.ui import theme
+from kinemetra.ui import icons, theme
 from kinemetra.ui.speed_combo import SpeedCombo
 from kinemetra.ui.speeds import DEFAULT as SPEEDS  # noqa: F401  (le velocita' predefinite)
 
@@ -26,25 +26,30 @@ class TransportBar(QWidget):
         super().__init__(parent)
         lay = QHBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
-        self._play = self._button(None, "▶", "Riproduci / pausa (Spazio)", self.play_toggled.emit, 52)
+        self._play = self._button("play", "Riproduci / pausa (Spazio)", self.play_toggled.emit, 52)
         buttons = [
-            self._button(None, "⏮", "Primo frame (Home)", self.to_start.emit),
-            self._button(None, "−10", "10 frame indietro (Maiusc+←) · tieni premuto per ripetere",
+            self._button("first", "Primo frame (Home)", self.to_start.emit),
+            self._button("prev10", "10 frame indietro (Maiusc+←) · tieni premuto per ripetere",
                          lambda: self.step.emit(-10), repeat=True),
-            self._button(None, "−1", "Un frame indietro (←) · tieni premuto per ripetere",
+            self._button("prev", "Un frame indietro (←) · tieni premuto per ripetere",
                          lambda: self.step.emit(-1), repeat=True),
             self._play,
-            self._button(None, "+1", "Un frame avanti (→) · tieni premuto per ripetere",
+            self._button("next", "Un frame avanti (→) · tieni premuto per ripetere",
                          lambda: self.step.emit(1), repeat=True),
-            self._button(None, "+10", "10 frame avanti (Maiusc+→) · tieni premuto per ripetere",
+            self._button("next10", "10 frame avanti (Maiusc+→) · tieni premuto per ripetere",
                          lambda: self.step.emit(10), repeat=True),
-            self._button(None, "⏭", "Ultimo frame (Fine)", self.to_end.emit),
+            self._button("last", "Ultimo frame (Fine)", self.to_end.emit),
         ]
         for b in buttons:
             lay.addWidget(b)
+        lay.addSpacing(10)
         self._speed = SpeedCombo(1.0)
         self._speed.value_changed.connect(self.speed_changed.emit)
+        lay.addWidget(self._button("minus", "Più lento (la velocità scende di un gradino)",
+                                   lambda: self._speed.step(-1), 34))
         lay.addWidget(self._speed)
+        lay.addWidget(self._button("plus", "Più veloce (la velocità sale di un gradino)",
+                                   lambda: self._speed.step(1), 34))
         self._view = QComboBox()
         for name, _ in VIEWS:
             self._view.addItem(name)
@@ -58,22 +63,24 @@ class TransportBar(QWidget):
         lay.addWidget(self._time)
 
     @staticmethod
-    def _button(lay, text, tip, fn, width=44, repeat=False) -> QPushButton:
-        b = QPushButton(text)
+    def _button(name, tip, fn, width=44, repeat=False) -> QPushButton:
+        """Pulsante con icona (`name` è anche il suo nome accessibile)."""
+        b = QPushButton()
+        b.setIcon(icons.icon(name, 20))
+        b.setIconSize(QSize(20, 20))
+        b.setAccessibleName(name)
         b.setToolTip(tip)
-        b.setFixedWidth(width)
+        b.setFixedSize(width, 32)
         b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         if repeat:                                   # tenuto premuto, ripete il passo
             b.setAutoRepeat(True)
             b.setAutoRepeatDelay(REPEAT_DELAY_MS)
             b.setAutoRepeatInterval(REPEAT_EVERY_MS)
         b.clicked.connect(lambda _=False: fn())
-        if lay is not None:
-            lay.addWidget(b)
         return b
 
     def set_playing(self, playing: bool) -> None:
-        self._play.setText("⏸" if playing else "▶")
+        self._play.setIcon(icons.icon("pause" if playing else "play", 20))
 
     def set_time(self, text: str) -> None:
         self._time.setText(text)

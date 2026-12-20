@@ -21,6 +21,7 @@ class VideoView(QWidget):
     file_dropped = Signal(str)
     image_clicked = Signal(float, float)  # in pixel del video, solo in modalita' scelta
     element_clicked = Signal(str, str, object)  # ("point"|"bone", chiave, posizione sullo schermo)
+    resized = Signal()
     zoom_changed = Signal(float)                # 1.0 = video intero
 
     def __init__(self, parent=None) -> None:
@@ -147,6 +148,7 @@ class VideoView(QWidget):
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
+        self.resized.emit()
         if self._frame is not None:
             self._rebuild()
 

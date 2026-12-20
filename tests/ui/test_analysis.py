@@ -239,7 +239,7 @@ def test_view_modes_and_click_mapping(win, clip):
     v.picking = False
     # la riproduzione parte con tutte le velocita'
     from kinemetra.ui.transport import SPEEDS
-    assert max(SPEEDS) >= 8
+    assert max(SPEEDS) == 2.0 and 1.15 in SPEEDS
 
 
 @needs_ffmpeg

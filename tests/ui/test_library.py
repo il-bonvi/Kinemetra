@@ -217,11 +217,13 @@ def test_window_opens_outside_video_through_bar_then_editor(tmp_path, clip):
 def test_home_button_and_tool_rail_structure(tmp_path):
     from kinemetra.ui.main_window import MainWindow
     win = MainWindow()
-    assert win.menuBar().cornerWidget(Qt.Corner.TopLeftCorner) is win.home_btn
+    assert win.menuBar().actions()[0] is win.home_action                # Home è la prima voce della barra
     assert win.stack.currentWidget() is win.editor_room and win.current_panel() is None    # pannello chiuso di base
-    win.home_btn.click()
+    win.home_action.trigger()
     assert win.stack.currentWidget() is win.library
-    win.home_btn.click()
+    win.home_action.trigger()                                           # già in Libreria: non succede nulla
+    assert win.stack.currentWidget() is win.library
+    win.toggle_library()                                                # Ctrl+L torna all'editor
     assert win.stack.currentWidget() is win.editor_room
     for i, panel in enumerate((win.panel, win.analysis_panel, win.correct_panel, win.bar_panel, win.appearance)):
         win.toggle_tool(i)
