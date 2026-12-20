@@ -4,9 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import QSettings, Qt
-from PySide6.QtWidgets import (QFileDialog, QHBoxLayout, QMainWindow, QProgressBar,
-                               QScrollArea, QTabWidget, QVBoxLayout, QWidget)
+from PySide6.QtCore import QSettings
+from PySide6.QtWidgets import QFileDialog, QMainWindow, QProgressBar, QVBoxLayout, QWidget
 
 from kinemetra.ingest import ingest, trim
 from kinemetra.ui import appearance_link as link
@@ -19,8 +18,15 @@ from kinemetra.ui.bar_graph import BarGraph
 from kinemetra.ui.bar_panel import BarPanel
 from kinemetra.ui.correct_controller import CorrectController
 from kinemetra.ui.correct_panel import CorrectPanel
+from kinemetra.ui.command_palette import CommandPalette
+from kinemetra.ui.video_overlays import ContextBar, Hud
+from kinemetra.ui.editor_view import EditorView
+from kinemetra.ui.fade_stack import FadeStack
 from kinemetra.ui.graph import AngleGraph
+from kinemetra.ui.import_bar import ImportBar
 from kinemetra.ui.jobs import JobMixin
+from kinemetra.ui.library_view import LibraryView
+from kinemetra.ui import menus
 from kinemetra.ui.menus import build_menus
 from kinemetra.ui.player import PlayerController
 from kinemetra.ui.scroll import scrollable
@@ -38,7 +44,7 @@ class MainWindow(JobMixin, QMainWindow):
     def __init__(self) -> None:
         super().__init__()
         self.setWindowTitle("Kinemetra")
-        self.gate = None          # l'app lo imposta: ogni video passa dal catalogo prima di aprirsi
+        self.gate = None          # l'app lo imposta: gate(path, then) porta il video nel catalogo, poi chiama then(path)
         self.resize(1180, 720)
         wheel_guard.install()
         self.player = PlayerController(self)
@@ -56,28 +62,30 @@ class MainWindow(JobMixin, QMainWindow):
         self.correct_panel = CorrectPanel()
         self.bar_graph, self.bar_panel = BarGraph(), BarPanel()
         self.bar_graph.hide()
-        tabs = QTabWidget()
         self.appearance = AppearancePanel()
-        for widget, title in ((self.panel, "Tagli"), (self.analysis_panel, "Analisi"),
-                              (self.correct_panel, "Correggi"), (self.bar_panel, "Bilanciere")):
-            tabs.addTab(scrollable(widget), title)       # schede alte: scorrono, non allungano la finestra
-        tabs.addTab(self.appearance, "Aspetto")          # scorre da sé, con «Esporta» fisso in basso
         self.appearance.export_requested.connect(self.export_annotated)
-        tabs.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        tabs.setMinimumWidth(300)
-        self.tabs = tabs
-        left = QVBoxLayout()
-        left.addWidget(self.view, 3)
-        left.addWidget(self.graph, 1)
-        left.addWidget(self.bar_graph, 1)
-        left.addWidget(self.timeline)
-        left.addWidget(self.transport)
-        root = QHBoxLayout()
-        root.addLayout(left, 1)
-        root.addWidget(tabs)
+        tools = [("cut", "Tagli", "Ctrl+1", self.panel, self.panel),
+                 ("analysis", "Analisi", "Ctrl+2", self.analysis_panel, scrollable(self.analysis_panel)),
+                 ("correct", "Correggi", "Ctrl+3", self.correct_panel, scrollable(self.correct_panel)),
+                 ("barbell", "Bilanciere", "Ctrl+4", self.bar_panel, scrollable(self.bar_panel)),
+                 ("appearance", "Aspetto", "Ctrl+5", self.appearance, self.appearance)]   # schede alte: scorrono
+        self.editor = EditorView(self.view, self.graph, self.bar_graph, self.timeline, self.transport, tools)
+        self.side = self.editor.side
+        self.editor.topbar.export_btn.clicked.connect(lambda _c=False: self.export_annotated())
+        self.library, self.import_bar = LibraryView(), ImportBar()
+        self.stack = FadeStack()                      # le due stanze: Libreria ⇄ Editor
+        self.stack.addWidget(self.library)
+        self.stack.addWidget(self.editor)
+        self.stack.setCurrentWidget(self.editor)
+        self.editor_room = self.editor
         central = QWidget()
-        central.setLayout(root)
+        col = QVBoxLayout(central)
+        col.setContentsMargins(0, 0, 0, 0)
+        col.setSpacing(0)
+        col.addWidget(self.stack, 1)
+        col.addWidget(self.import_bar)                # in basso, sopra entrambe le stanze
         self.setCentralWidget(central)
+        self.context_of = None                        # l'app lo imposta: percorso → «Atleta · data · alzata»
         self.busy = QProgressBar()
         self.busy.setRange(0, 0)
         self.busy.setMaximumWidth(180)
@@ -97,10 +105,13 @@ class MainWindow(JobMixin, QMainWindow):
         self.bar.seek_requested.connect(lambda i: (self.player.pause(), self.player.seek(i)))
         self.bar.state_changed.connect(self._update_graphs)
         self.analysis.result_changed.connect(self._update_graphs)
-        tabs.currentChanged.connect(lambda _i: self._update_graphs())
-        tabs.currentChanged.connect(                      # nella scheda Correggi i punti si trascinano
+        self.side.currentChanged.connect(lambda _i: self._update_graphs())
+        self.side.currentChanged.connect(                 # con lo strumento Correggi aperto i punti si trascinano
             lambda _i: self.correct.set_editing(self.current_panel() is self.correct_panel))
+        self.palette = CommandPalette(self)
+        self._setup_overlays()
         build_menus(self)
+        menus.apply_room(self, False)
         self._connect()
         self.statusBar().showMessage("Apri un video (Ctrl+O) o trascinalo qui.")
 
@@ -135,26 +146,57 @@ class MainWindow(JobMixin, QMainWindow):
             cfg.setValue("last_dir", str(Path(path).parent))
             self.open_path(path)
 
-    def current_panel(self) -> QWidget:
-        """Il pannello della scheda aperta (dentro l'area scorrevole, se c'è)."""
-        return self._panel_at(self.tabs.currentIndex())
-
-    def _panel_at(self, i: int) -> QWidget:
-        w = self.tabs.widget(i)
-        return w.widget() if isinstance(w, QScrollArea) else w
+    def current_panel(self) -> QWidget | None:
+        """Il pannello dello strumento aperto, o None se il pannello laterale è chiuso."""
+        return self.editor.current_panel()
 
     def show_panel(self, panel: QWidget) -> None:
-        for i in range(self.tabs.count()):
-            if self._panel_at(i) is panel:
-                self.tabs.setCurrentIndex(i)
+        self.editor.show_tool(self.editor.panels.index(panel))
+
+    def toggle_tool(self, i: int) -> None:
+        self.editor.toggle_tool(i)
+
+    def close_panel(self) -> None:
+        self.side.close()
+
+    def show_library(self) -> None:
+        self.player.pause()
+        self.library.refresh()
+        menus.apply_room(self, True)
+        self.stack.fade_to(self.library)
+
+    def show_editor(self) -> None:
+        menus.apply_room(self, False)
+        self.stack.fade_to(self.editor_room)
+
+    def go_home(self) -> None:
+        """Il tasto Home: porta alla Libreria; se ci sei già non fa niente."""
+        if self.stack.currentWidget() is not self.library:
+            self.show_library()
+
+    def back_to_video(self) -> None:
+        """Dalla Libreria all'editor, se c'è un video aperto; altrimenti non fa niente."""
+        if self.working and self.stack.currentWidget() is self.library:
+            self.show_editor()
+
+    def toggle_fullscreen(self) -> None:
+        self.showNormal() if self.isFullScreen() else self.showFullScreen()
+
+    def toggle_library(self) -> None:
+        (self.show_editor if self.stack.currentWidget() is self.library else self.show_library)()
 
     def open_path(self, path: str) -> None:
         if self._worker:
             return
-        if self.gate is not None:
-            path = self.gate(path)
-            if not path:
-                return
+        if self.gate is None:
+            self._open_resolved(path)
+        else:
+            self.gate(path, self._open_resolved)       # fuori catalogo: prima la barra di importazione
+
+    def _open_resolved(self, path: str) -> None:
+        if self._worker:
+            return
+        self.show_editor()
         self.player.pause()
         def job(report):
             report(f"Preparo {Path(path).name} (conversione a fps costanti)…")
@@ -175,14 +217,78 @@ class MainWindow(JobMixin, QMainWindow):
         self.panel.set_enabled(True)
         self._refresh()
         self.setWindowTitle(f"Kinemetra — {self.working.name}")
+        self.editor.topbar.set_context(self.context_of(str(self.working)) if self.context_of else self.working.name)
         link.load_look(self)          # per ultimo: un problema dell'aspetto non deve fermare l'apertura
         state = "riutilizzato" if res.reused else "convertito"
         self.statusBar().showMessage(f"{self.working.name}: {o.width}x{o.height}, {o.fps:g} fps, "
                                      f"{o.n_frames} frame ({state}).")
 
     # --- stato -------------------------------------------------------------------------
+    def _setup_overlays(self) -> None:
+        self.hud, self.ctx_bar = Hud(self.view), ContextBar(self.view)
+        self.hud.set_enabled_hud(str(QSettings("Kinemetra", "Kinemetra").value("hud", "1")) == "1")
+        self._conf = self._pend = 0
+        top = self.editor.topbar
+        top.palette_clicked.connect(self.palette.open)
+        top.primary_clicked.connect(self._primary)
+        self.view.resized.connect(self.ctx_bar.place)
+        self.ctx_bar.action.connect(self._ctx_action)
+        self.correct.reviewed_changed.connect(self._on_reviewed)
+        self.analysis.result_changed.connect(self._update_progress)
+        self.side.currentChanged.connect(lambda _i: self._update_context_bar())
+        self.view.zoom_changed.connect(lambda _z: self._update_hud())
+        self.transport.speed_changed.connect(lambda _s: self._update_hud())
+        self.transport.view_changed.connect(lambda _m: self._update_hud())
+        self._update_progress()
+
+    def toggle_hud(self) -> None:
+        on = not self.hud.shown_by_user
+        QSettings("Kinemetra", "Kinemetra").setValue("hud", "1" if on else "0")
+        self.hud.set_enabled_hud(on)
+
+    def _update_hud(self) -> None:
+        p = self.player
+        if not self.working or not p.n_frames:
+            self.hud.set_info("")
+            self.hud.hide()
+            return
+        i = p.index if hasattr(p, "index") else 0
+        self.hud.set_info(f"{format_time(i, p.fps)}  ·  frame {i + 1}/{p.n_frames}  ·  {self.player.speed:g}x"
+                          f"  ·  {self.view.view_mode}")
+        self.hud.setVisible(self.hud.shown_by_user)
+
+    def _on_reviewed(self, conf, pend) -> None:
+        self._conf, self._pend = len(conf), len(pend)
+        self._update_progress()
+        self._update_context_bar()
+
+    def _update_progress(self) -> None:
+        self.editor.topbar.set_progress(bool(self.working), self.analysis.result is not None, self._conf, self._pend)
+
+    def _update_context_bar(self) -> None:
+        on = (self.current_panel() is self.correct_panel and self.correct.corr is not None
+              and self.view.editor.enabled)
+        self.ctx_bar.setVisible(on)
+        if on:
+            self.ctx_bar.place()
+
+    def _ctx_action(self, key: str) -> None:
+        c = self.correct
+        {"confirm": c.confirm_toggle, "restore": c.restore_point, "interp": c.interpolate_prev,
+         "undo": c.undo, "redo": c.redo}[key]()
+
+    def _primary(self, key: str) -> None:
+        if key == "analyze":
+            self.show_panel(self.analysis_panel)
+            self.analysis.analyze()
+        elif key == "confirm":
+            self.show_panel(self.correct_panel)
+        elif key == "export":
+            self.export_annotated()
+
     def _on_frame(self, i: int, frame) -> None:
         self.view.set_frame(frame)
+        self._update_hud()
         self.timeline.set_position(i)
         p = self.player
         self.transport.set_time(f"frame {i + 1}/{p.n_frames}   {format_time(i, p.fps)}")
@@ -197,8 +303,12 @@ class MainWindow(JobMixin, QMainWindow):
         self.graph.setVisible(not on_bar and self.analysis.result is not None)
 
     def cancel_pick(self) -> None:
+        """Esc: annulla una scelta in corso; se non ce n'è, chiude il pannello degli strumenti."""
+        picking = self.view.picking
         self.analysis.cancel_pick()
         self.bar.cancel()
+        if not picking:
+            self.close_panel()
 
     def _refresh(self) -> None:
         p = self.player

@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QLabel,
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QFormLayout, QHBoxLayout, QLabel,
                                QVBoxLayout)
 
+
 from kinemetra.export.annotated import ExportOptions
+from kinemetra.ui.kit import Button
 from kinemetra.ui.speed_combo import SpeedCombo
 
 HEIGHTS = [("Originale", None), ("1080p", 1080), ("720p", 720)]
@@ -30,10 +32,15 @@ class ExportDialog(QDialog):
         self.slow = SpeedCombo(speed)       # stesse velocita' della riproduzione (parte da quella in uso)
         form.addRow("Velocità", self.slow)
         lay.addLayout(form)
-        box = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
-        box.accepted.connect(self.accept)
-        box.rejected.connect(self.reject)
-        lay.addWidget(box)
+        row = QHBoxLayout()
+        row.addStretch(1)
+        cancel, ok = Button("Annulla", "ghost"), Button("Esporta", "primary")
+        ok.setDefault(True)
+        cancel.clicked.connect(self.reject)
+        ok.clicked.connect(self.accept)
+        row.addWidget(cancel)
+        row.addWidget(ok)
+        lay.addLayout(row)
 
     def options(self, mark_in: int | None, mark_out: int | None) -> ExportOptions:
         rng = self.range_.isChecked() and self.range_.isEnabled()

@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QGridLayout
 from kinemetra.ui.angles_box import AnglesBox
 from kinemetra.ui.appearance_colors import ColorLists
 from kinemetra.ui.appearance_style import read_style, write_style
-from kinemetra.ui.collapsible import Section
+from kinemetra.ui.kit import Section, set_variant
 from kinemetra.ui.color_button import ColorButton
 from kinemetra.ui.element_edits import ElementEdits
 from kinemetra.ui.hidden_list import HiddenList
@@ -187,6 +187,7 @@ class AppearancePanel(QWidget):
         foot.addWidget(note)
         self.export = QPushButton("Esporta video annotato…  [Ctrl+Maiusc+V]")
         self.export.clicked.connect(lambda _=False: self.export_requested.emit())
+        set_variant(self.export, "primary")
         foot.addWidget(self.export)
         return foot
 

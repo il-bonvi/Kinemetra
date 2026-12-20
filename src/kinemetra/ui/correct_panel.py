@@ -4,8 +4,10 @@ from __future__ import annotations
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QColor
-from PySide6.QtWidgets import (QCheckBox, QGroupBox, QHBoxLayout, QLabel, QListWidget, QListWidgetItem,
+from PySide6.QtWidgets import (QCheckBox, QLabel, QListWidgetItem,
                                QPushButton, QVBoxLayout, QWidget)
+
+from kinemetra.ui.kit import FlowLayout, HintList, Section
 
 _PART = {"shoulder": "spalla", "elbow": "gomito", "wrist": "polso", "hip": "anca", "knee": "ginocchio",
          "ankle": "caviglia", "heel": "tallone", "toe": "punta del piede"}
@@ -47,12 +49,12 @@ class CorrectPanel(QWidget):
         hint.setWordWrap(True)
         lay.addWidget(hint)
 
-        frame = QGroupBox("Frame corrente")
-        fl = QVBoxLayout(frame)
+        frame = Section("Frame corrente")
+        fl = frame.body_layout
         self.status = QLabel("—")
         self.status.setWordWrap(True)
         fl.addWidget(self.status)
-        row = QHBoxLayout()
+        row = FlowLayout(gap=6, equal=True)
         self.confirm = self._button("Conferma frame  [C]", self.confirm_requested,
                                     "Hai rivisto tutti i punti di questo frame: servirà per addestrare il modello")
         self.restore_frame = self._button("Ripristina frame  [Maiusc+R]", self.restore_frame_requested,
@@ -62,8 +64,8 @@ class CorrectPanel(QWidget):
         fl.addLayout(row)
         lay.addWidget(frame)
 
-        point = QGroupBox("Punto scelto")
-        pl = QVBoxLayout(point)
+        point = Section("Punto scelto")
+        pl = point.body_layout
         self.point = QLabel("Nessuno: clicca un punto sul video.")
         self.point.setWordWrap(True)
         pl.addWidget(self.point)
@@ -72,7 +74,7 @@ class CorrectPanel(QWidget):
                                  "per l'addestramento vale «non visibile»")
         self.occluded.clicked.connect(self.occluded_toggled)
         pl.addWidget(self.occluded)
-        row2 = QHBoxLayout()
+        row2 = FlowLayout(gap=6, equal=True)
         self.restore_point = self._button("Ripristina punto  [R]", self.restore_point_requested,
                                           "Torna alla posizione del modello")
         self.interpolate = self._button("Interpola dal frame precedente  [P]", self.interpolate_requested,
@@ -83,8 +85,8 @@ class CorrectPanel(QWidget):
         pl.addLayout(row2)
         lay.addWidget(point)
 
-        span = QGroupBox("Stesso punto su un intervallo (A–B)")
-        sl = QVBoxLayout(span)
+        span = Section("Stesso punto su un intervallo (A–B)", opened=False)
+        sl = span.body_layout
         self.ends = QLabel("")
         self.ends.setWordWrap(True)
         sl.addWidget(self.ends)
@@ -102,7 +104,7 @@ class CorrectPanel(QWidget):
                                        "Segna come rivisti tutti i frame dell'intervallo, anche dove non hai "
                                        "corretto nulla (i punti del modello vanno bene)")
         for pair in ((self.mark_a, self.mark_b), (self.fill_a, self.fill_b)):
-            r = QHBoxLayout()
+            r = FlowLayout(gap=6, equal=True)
             for w in pair:
                 r.addWidget(w)
             sl.addLayout(r)
@@ -110,15 +112,15 @@ class CorrectPanel(QWidget):
         lay.addWidget(span)
         self.set_ends(None, None)
 
-        row3 = QHBoxLayout()
+        row3 = FlowLayout(gap=6, equal=True)
         self.undo = self._button("Annulla  [Ctrl+Z]", self.undo_requested, "")
         self.redo = self._button("Ripeti  [Ctrl+Y]", self.redo_requested, "")
         row3.addWidget(self.undo)
         row3.addWidget(self.redo)
         lay.addLayout(row3)
-        reviewed = QGroupBox("Frame rivisti")
-        rl = QVBoxLayout(reviewed)
-        nav = QHBoxLayout()
+        reviewed = Section("Frame rivisti")
+        rl = reviewed.body_layout
+        nav = FlowLayout(gap=6, equal=True)
         self.prev = self._button("◀ Precedente  [Ctrl+←]", None, "Salta al frame rivisto prima di questo")
         self.prev.clicked.connect(lambda _=False: self.neighbor_requested.emit(-1))
         self.next = self._button("Successivo ▶  [Ctrl+→]", None, "Salta al frame rivisto dopo questo")
@@ -126,8 +128,8 @@ class CorrectPanel(QWidget):
         nav.addWidget(self.prev)
         nav.addWidget(self.next)
         rl.addLayout(nav)
-        self.frames = QListWidget()
-        self.frames.setMaximumHeight(150)
+        self.frames = HintList("Nessun frame rivisto.\nAttiva «Modifica i punti» e trascina un punto.")
+        self.frames.setMinimumHeight(150)
         self.frames.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.frames.itemClicked.connect(lambda it: self.frame_requested.emit(it.data(Qt.ItemDataRole.UserRole)))
         self.confirm_pending = self._button("Conferma tutti i frame da confermare", self.confirm_pending_requested,
@@ -135,6 +137,8 @@ class CorrectPanel(QWidget):
         rl.addWidget(self.confirm_pending)
         rl.addWidget(self.frames)
         lay.addWidget(reviewed)
+        lay.removeWidget(reviewed)                  # i frame da rivedere sono il contenuto principale: in alto
+        lay.insertWidget(2, reviewed)
         self.summary = QLabel("")
         self.summary.setWordWrap(True)
         lay.addWidget(self.summary)

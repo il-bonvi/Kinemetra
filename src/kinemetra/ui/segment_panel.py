@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import (QHBoxLayout, QLabel, QListWidget, QPushButton, QVBoxLayout,
+from PySide6.QtWidgets import (QHBoxLayout, QLabel, QPushButton, QVBoxLayout,
                                QWidget)
 
+from kinemetra.ui.kit import FlowLayout, HintList
 from kinemetra.ui.segments import SegmentList
 from kinemetra.ui.timecode import format_time
 
@@ -36,11 +37,11 @@ class SegmentPanel(QWidget):
                                  self.add_requested.emit)
         lay.addWidget(self._add)
         lay.addWidget(QLabel("Tagli (doppio clic per rivederli):"))
-        self._list = QListWidget()
+        self._list = HintList("Nessun taglio.\nSegna inizio (I) e fine (O), poi «Aggiungi».")
         self._list.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self._list.itemDoubleClicked.connect(lambda _: self.goto_requested.emit(self._list.currentRow()))
         lay.addWidget(self._list, 1)
-        row = QHBoxLayout()
+        row = FlowLayout(gap=6, equal=True)
         self._remove = self._button("Elimina  [Canc]", "Elimina il taglio selezionato",
                                     lambda: self.remove_requested.emit(self._list.currentRow()))
         self._export = self._button("Esporta  [Ctrl+E]", "Salva un clip per ogni taglio non esportato",

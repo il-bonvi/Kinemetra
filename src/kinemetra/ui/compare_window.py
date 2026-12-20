@@ -7,9 +7,10 @@ from pathlib import Path
 from PySide6.QtCore import QSettings, Qt
 from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import (QComboBox, QFileDialog, QHBoxLayout, QLabel, QMainWindow, QMessageBox,
-                               QPushButton, QSpinBox, QSplitter, QVBoxLayout, QWidget)
+                               QSpinBox, QSplitter, QVBoxLayout, QWidget)
 
 from kinemetra import workflow as wf
+from kinemetra.ui.kit import Button
 from kinemetra.angles import load_preset
 from kinemetra.compare import (Lift, align, auto_keyframes, compare_metrics, load_lift,
                                write_comparison_csv)
@@ -31,7 +32,7 @@ class CompareWindow(QMainWindow):
         self.setWindowTitle("Kinemetra — Confronto di due alzate")
         self.resize(1320, 900)
         self.params = params
-        self.gate = None          # come nella finestra principale: i video passano dal catalogo
+        self.gate = None          # come nella finestra principale: gate(path, then)
         self.preset = load_preset(params["preset"])
         self.aligned = None
         self._worker: Worker | None = None
@@ -51,12 +52,12 @@ class CompareWindow(QMainWindow):
         self.polarity = self._combo(POLARITIES)
         self.n_keys = QSpinBox()
         self.n_keys.setRange(1, 6)
-        find = QPushButton("Trova punti chiave")
-        find.setToolTip("Propone i punti chiave dai minimi/massimi dell'angolo scelto, in entrambe le alzate")
+        find = Button("Trova punti chiave", "primary",
+                      tip="Propone i punti chiave dai minimi/massimi dell'angolo scelto, in entrambe le alzate")
         find.clicked.connect(self.auto_keys)
-        clear = QPushButton("Cancella punti chiave")
+        clear = Button("Cancella punti chiave", "ghost")
         clear.clicked.connect(self.clear_keys)
-        csv_btn = QPushButton("Esporta CSV")
+        csv_btn = Button("Esporta CSV", "secondary")
         csv_btn.clicked.connect(self.export_csv)
         row1, row2 = QHBoxLayout(), QHBoxLayout()
         for label, w in (("Allineamento", self.mode), ("Grandezza", self.quantity), ("Angolo", self.angle)):
@@ -71,7 +72,7 @@ class CompareWindow(QMainWindow):
         row2.addWidget(clear)
         row2.addStretch(1)
         self.status = QLabel()
-        self.status.setStyleSheet("color: #e8a33d;")
+        self.status.setObjectName("Warn")
         self.plot, self.table = ComparePlot(), CompareTable()
         top = QSplitter(Qt.Orientation.Horizontal)
         top.addWidget(self.pa)
@@ -147,9 +148,11 @@ class CompareWindow(QMainWindow):
 
     def load_video(self, pane: LiftPane, path: str) -> None:
         if self.gate is not None:
-            path = self.gate(path)
-            if not path:
-                return
+            self.gate(path, lambda resolved: self._load_resolved(pane, resolved))
+        else:
+            self._load_resolved(pane, path)
+
+    def _load_resolved(self, pane: LiftPane, path: str) -> None:
         p = self.params
 
         def job(report):

@@ -17,14 +17,18 @@ def build_menus(win) -> None:
 
     p, an = win.player, win.analysis
     f = win.menuBar().addMenu("&File")
+    win.room_menus = {"file": f}
     act(f, "Apri video…", ["Ctrl+O"], win.open_dialog)
-    act(f, "Catalogo delle alzate…", ["Ctrl+L"], lambda: catalog_flow.open_catalog(win))
-    act(f, "Cartella del catalogo…", [], lambda: catalog_flow.choose_root(win))
+    act(f, "Libreria", ["Ctrl+L"], win.go_home)
+    act(f, "Torna al video", ["Ctrl+Shift+L"], win.back_to_video)
+    act(f, "Importa video…", ["Ctrl+I"], lambda: catalog_flow.start_import(win, []))
+    act(f, "Impostazioni del catalogo…", ["Ctrl+,"], lambda: catalog_flow.settings(win))
     act(f, "Esporta i tagli", ["Ctrl+E"], win.export)
     act(f, "Apri il clip del taglio selezionato", ["Ctrl+Shift+O"], win.open_segment_clip)
     act(f, "Esporta video annotato…", ["Ctrl+Shift+V"], win.export_annotated)
     act(f, "Esci", ["Ctrl+Q"], win.close)
     m = win.menuBar().addMenu("&Riproduzione")
+    win.room_menus["video"] = [m]
     act(m, "Riproduci / pausa", ["Space", "K"], p.toggle)
     act(m, "Frame indietro", ["Left", "J"], lambda: p.step(-1))
     act(m, "Frame avanti", ["Right"], lambda: p.step(1))
@@ -36,11 +40,27 @@ def build_menus(win) -> None:
     act(m, "Più veloce", ["]"], lambda: win.transport.set_speed_index(1))
     act(m, "Cambia vista (video, scheletro, affiancati)", ["V"], win.transport.cycle_view)
     act(m, "Ripeti tra inizio e fine", ["L"], win.toggle_loop)
+    st = win.menuBar().addMenu("&Strumenti")
+    win.room_menus["video"].append(st)
+    for i, (name, keys) in enumerate((("Tagli", "Ctrl+1"), ("Analisi", "Ctrl+2"), ("Correggi", "Ctrl+3"),
+                                      ("Bilanciere", "Ctrl+4"), ("Aspetto", "Ctrl+5"))):
+        act(st, name, [keys], lambda k=i: win.toggle_tool(k))
+    home = QAction("⌂  Home", win)         # voce della barra, prima di File: stessa altezza delle altre
+    home.setToolTip("Torna alla Libreria")
+    home.triggered.connect(lambda _=False: win.go_home())
+    win.home_action = home
+    bar = win.menuBar()
+    bar.insertAction(bar.actions()[0], home)
     z = win.menuBar().addMenu("&Vista")
+    win.room_menus["view"] = z
+    act(z, "Palette dei comandi…", ["Ctrl+P"], win.palette.open)
+    act(z, "Schermo intero", ["F11"], win.toggle_fullscreen)
+    act(z, "Mostra/nascondi dati sul video", ["H"], win.toggle_hud)
     act(z, "Ingrandisci (rotella sul video)", ["Ctrl++", "Ctrl+="], lambda: win.view.zoom_by(1.5))
     act(z, "Riduci", ["Ctrl+-"], lambda: win.view.zoom_by(1 / 1.5))
     act(z, "Video intero", ["Ctrl+0"], win.view.reset_zoom)
     t = win.menuBar().addMenu("&Tagli")
+    win.room_menus["video"].append(t)
     act(t, "Segna inizio", ["I"], win.set_in)
     act(t, "Segna fine", ["O"], win.set_out)
     act(t, "Vai all'inizio marcato", ["Shift+I"], lambda: win._goto(win.mark_in))
@@ -48,6 +68,7 @@ def build_menus(win) -> None:
     act(t, "Aggiungi taglio", ["Return", "Enter"], win.add_segment)
     act(t, "Elimina taglio selezionato", ["Delete"], lambda: win.remove_segment(win.panel.selected()))
     a = win.menuBar().addMenu("&Analisi")
+    win.room_menus["video"].append(a)
     act(a, "Scegli atleta", ["A"], an.start_pick)
     act(a, "Annulla scelta (atleta, oggetto, scala)", ["Escape"], win.cancel_pick)
     act(a, "Analizza (tracking, posa, angoli)", ["Ctrl+R"], an.analyze)
@@ -56,6 +77,7 @@ def build_menus(win) -> None:
     act(a, "Mostra / nascondi scheletro", ["S"], win.analysis_panel.skeleton.toggle)
     act(a, "Mostra / nascondi angoli sul video", ["D"], win.analysis_panel.show_angles.toggle)
     c, cr = win.menuBar().addMenu("&Correggi"), win.correct
+    win.room_menus["video"].append(c)
     act(c, "Modifica i punti sul video", ["E"], cr.toggle_editing)
     act(c, "Conferma / togli conferma al frame", ["C"], cr.confirm_toggle)
     act(c, "Punto scelto: nascosto / visibile", ["N"], cr.toggle_occluded)
@@ -74,9 +96,31 @@ def build_menus(win) -> None:
     act(c, "Annulla correzione", ["Ctrl+Z"], cr.undo)
     act(c, "Ripeti correzione", ["Ctrl+Y", "Ctrl+Shift+Z"], cr.redo)
     b = win.menuBar().addMenu("&Bilanciere")
+    win.room_menus["video"].append(b)
     act(b, "Rileva attrezzi", ["Ctrl+B"], win.bar.detect)
     act(b, "Scegli oggetto da seguire", ["B"], win.bar.start_pick)
     act(b, "Esporta traiettoria in CSV", ["Ctrl+Shift+B"], win.bar.export_csv)
+
+
+# voci che servono solo con un video aperto, nei menu che restano visibili in Libreria
+_VIDEO_FILE = ("Esporta i tagli", "Apri il clip del taglio selezionato", "Esporta video annotato…")
+_ALWAYS_VIEW = ("Palette dei comandi…", "Schermo intero")
+
+
+def apply_room(win, in_library: bool) -> None:
+    """La barra dei menu segue la stanza: in Libreria solo ciò che ha senso lì (le voci del video sono nascoste
+    e spente, così nemmeno le loro scorciatoie scattano)."""
+    for menu in win.room_menus["video"]:
+        menu.menuAction().setVisible(not in_library)
+        for a in menu.actions():
+            a.setEnabled(not in_library)
+    for a in win.room_menus["file"].actions():
+        if a.text() in _VIDEO_FILE:
+            a.setEnabled(not in_library)
+        elif a.text() == "Torna al video":
+            a.setEnabled(in_library and bool(win.working))
+    for a in win.room_menus["view"].actions():
+        a.setEnabled(not in_library or a.text() in _ALWAYS_VIEW)
 
 
 def _export_training(win) -> None:

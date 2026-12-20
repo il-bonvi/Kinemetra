@@ -1,26 +1,25 @@
-"""Elenco dei tipi di alzata: crea, rinomina, elimina (solo se non usati)."""
+"""Elenco dei tipi di alzata (dentro Impostazioni → Catalogo): crea, rinomina, elimina (solo se non usati)."""
 
 from __future__ import annotations
 
-from PySide6.QtWidgets import (QDialog, QHBoxLayout, QInputDialog, QListWidget, QMessageBox, QPushButton,
-                               QVBoxLayout)
+from PySide6.QtWidgets import (QHBoxLayout, QInputDialog, QListWidget, QMessageBox, QVBoxLayout, QWidget)
 
 from kinemetra.catalog import Catalog
+from kinemetra.ui.kit import Button
 
 
-class LiftTypesDialog(QDialog):
+class LiftTypesPanel(QWidget):
     def __init__(self, catalog: Catalog, parent=None) -> None:
         super().__init__(parent)
         self.catalog = catalog
-        self.setWindowTitle("Tipi di alzata")
-        self.resize(320, 380)
         self.names = QListWidget()
         row = QHBoxLayout()
         for text, fn in (("Nuovo…", self.new), ("Rinomina…", self.rename), ("Elimina", self.remove)):
-            b = QPushButton(text)
+            b = Button(text, "secondary")
             b.clicked.connect(lambda _=False, f=fn: f())
             row.addWidget(b)
         lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
         lay.addWidget(self.names, 1)
         lay.addLayout(row)
         self.refresh()

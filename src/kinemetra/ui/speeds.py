@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-DEFAULT = [0.05, 0.1, 0.2, 0.25, 0.3, 0.4, 0.5, 0.6, 0.75, 1.0, 1.5, 2.0, 4.0, 8.0]
-MIN, MAX = 0.05, 8.0
+DEFAULT = [0.05, 0.1, 0.2, 0.25, 0.3, 0.4, 0.5, 0.6, 0.75, 1.0, 1.05, 1.15, 1.25, 1.5, 2.0]
+MIN, MAX = 0.05, 2.0
 
 
 def parse(text: str) -> float | None:

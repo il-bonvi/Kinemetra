@@ -9,7 +9,8 @@ from datetime import date
 from pathlib import Path
 
 FILE_NAME = "lift.json"
-UNCATEGORIZED = "Senza categoria"      # atleta o alzata non indicati
+UNCATEGORIZED = "Uncategorized"        # atleta o alzata non indicati (nome della cartella, in inglese)
+LEGACY_UNCATEGORIZED = "Senza categoria"   # dicitura dei cataloghi vecchi: sinonimo, da unire con un'azione esplicita
 NO_DATE = "Senza data"                 # nome della cartella quando la data non c'è
 FORMAT_VERSION = 1
 _BAD = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
@@ -21,6 +22,11 @@ def clean_name(text: str) -> str:
     if not out:
         raise ValueError("Nome vuoto o non valido.")
     return out
+
+
+def is_uncategorized(name: str) -> bool:
+    """True per «Uncategorized» e per la vecchia dicitura «Senza categoria» (maiuscole a parte)."""
+    return name.casefold() in (UNCATEGORIZED.casefold(), LEGACY_UNCATEGORIZED.casefold())
 
 
 def load_text(load_kg: float | None) -> str:
