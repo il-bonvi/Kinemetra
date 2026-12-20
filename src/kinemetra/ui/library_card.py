@@ -8,6 +8,7 @@ from PySide6.QtWidgets import QWidget
 
 from kinemetra.catalog import LiftEntry
 from kinemetra.ui import theme, thumbs
+from kinemetra.ui.library_drag import moved_enough
 
 W, THUMB_H, TEXT_H = 208, 117, 50
 
@@ -16,11 +17,13 @@ class Card(QWidget):
     clicked = Signal(object, object)            # (card, modificatori)
     double_clicked = Signal(object)
     context_requested = Signal(object, QPoint)
+    drag_started = Signal(object)
 
     def __init__(self, entry: LiftEntry, *, misplaced: bool, analyzed: bool, corrected: bool, parent=None) -> None:
         super().__init__(parent)
         self.entry, self.misplaced, self.analyzed, self.corrected = entry, misplaced, analyzed, corrected
         self.selected = False
+        self._press: QPoint | None = None
         self._pix: QPixmap | None = None
         self._asked = False
         self.setFixedSize(W, THUMB_H + TEXT_H)
@@ -90,7 +93,17 @@ class Card(QWidget):
 
     def mousePressEvent(self, ev) -> None:
         if ev.button() == Qt.MouseButton.LeftButton:
+            self._press = ev.position().toPoint()
             self.clicked.emit(self, ev.modifiers())
+
+    def mouseMoveEvent(self, ev) -> None:
+        if self._press is not None and ev.buttons() & Qt.MouseButton.LeftButton \
+                and moved_enough(ev.position().toPoint(), self._press):
+            self._press = None
+            self.drag_started.emit(self)
+
+    def mouseReleaseEvent(self, _ev) -> None:
+        self._press = None
 
     def mouseDoubleClickEvent(self, ev) -> None:
         if ev.button() == Qt.MouseButton.LeftButton:

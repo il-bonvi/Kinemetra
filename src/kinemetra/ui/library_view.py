@@ -4,12 +4,13 @@ from __future__ import annotations
 
 from PySide6.QtCore import QPoint, Qt, Signal
 from PySide6.QtGui import QKeySequence, QShortcut
-from PySide6.QtWidgets import (QApplication, QFrame, QHBoxLayout, QLineEdit, QListWidget,
+from PySide6.QtWidgets import (QApplication, QFrame, QHBoxLayout, QLineEdit,
                                QListWidgetItem, QMenu, QStackedLayout, QVBoxLayout, QWidget)
 
 from kinemetra.catalog import UNCATEGORIZED, Catalog, LiftEntry, is_uncategorized
 from kinemetra.ui.kit import Button, Chip, FlowLayout
 from kinemetra.ui.library_actions import EntryActions
+from kinemetra.ui.library_drag import AthleteDropList
 from kinemetra.ui.library_filters import PERIODS, athlete_counts, filter_entries
 from kinemetra.ui.library_grid import LibraryGrid
 from kinemetra.ui.library_parts import banner, empty_state, fill_problems, video_files
@@ -22,6 +23,7 @@ class LibraryView(QWidget):
     open_requested = Signal(str)          # percorso del video da aprire nell'editor
     import_requested = Signal(list)       # percorsi trascinati sulla Libreria
     edit_requested = Signal(list)         # voci da modificare/spostare (barra in modalità modifica)
+    settings_requested = Signal()         # Impostazioni del catalogo
     root_requested = Signal()             # serve scegliere la cartella del catalogo
     message = Signal(str)
 
@@ -39,7 +41,8 @@ class LibraryView(QWidget):
         self.watcher = RootWatcher(self)
         self.watcher.changed.connect(self.refresh)
         # colonna atleti
-        self.athletes = QListWidget()
+        self.athletes = AthleteDropList()
+        self.athletes.lifts_dropped.connect(self._move_to_athlete)
         self.athletes.setObjectName("AthleteList")
         self.athletes.currentItemChanged.connect(self._athlete_changed)
         self.athletes.itemChanged.connect(self._renamed)
@@ -51,11 +54,14 @@ class LibraryView(QWidget):
         self.new_name.returnPressed.connect(self._create_athlete)
         self.add_btn = Button("+ Atleta", "ghost")
         self.add_btn.clicked.connect(lambda _c=False: self._toggle_new())
+        self.settings_btn = Button("Impostazioni catalogo", "ghost", tip="Cartella, tipi di alzata, unione «Senza categoria» (Ctrl+,)")
+        self.settings_btn.clicked.connect(lambda _c=False: self.settings_requested.emit())
         left = QVBoxLayout()
         left.setContentsMargins(0, 0, 0, 0)
         left.addWidget(self.athletes, 1)
         left.addWidget(self.new_name)
         left.addWidget(self.add_btn)
+        left.addWidget(self.settings_btn)
         left_w = QWidget()
         left_w.setLayout(left)
         left_w.setFixedWidth(210)
@@ -192,6 +198,28 @@ class LibraryView(QWidget):
             return
         self._athlete = cur.data(_NAME) or None
         self._apply()
+
+    def _move_to_athlete(self, folders: list[str], name: str) -> None:
+        """Schede trascinate su un atleta: le alzate passano a lui (le cartelle si spostano di conseguenza)."""
+        cat = self.catalog
+        if cat is None:
+            return
+        by_folder = {str(e.folder): e for e in self._entries}
+        done, errors = 0, []
+        for f in folders:
+            e = by_folder.get(f)
+            if e is None or e.athlete.casefold() == name.casefold():
+                continue
+            try:
+                cat.update(e, athlete=name)
+                done += 1
+            except (OSError, ValueError) as exc:
+                errors.append(str(exc))
+        self.refresh()
+        if errors:
+            self.message.emit(f"Non spostata: {errors[0]}")
+        elif done:
+            self.message.emit(f"Spostate {done} alzate a {name}." if done > 1 else f"Alzata spostata a {name}.")
 
     def _athlete_menu(self, pos: QPoint) -> None:
         it = self.athletes.itemAt(pos)

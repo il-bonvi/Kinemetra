@@ -7,6 +7,7 @@ from PySide6.QtWidgets import QFrame, QLabel, QScrollArea, QVBoxLayout, QWidget
 
 from kinemetra.catalog import UNCATEGORIZED, LiftEntry, is_uncategorized
 from kinemetra.ui.kit import FlowLayout
+from kinemetra.ui.library_drag import start_drag
 from kinemetra.ui.library_card import Card
 from kinemetra.ui.library_filters import month_key, status_of
 
@@ -32,6 +33,7 @@ class LibraryGrid(QScrollArea):
         self.setFrameShape(QFrame.Shape.NoFrame)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.cards: list[Card] = []
+        self._sig: list = []
         self._anchor: Card | None = None
         self._host = QWidget()
         self._lay = QVBoxLayout(self._host)
@@ -41,6 +43,10 @@ class LibraryGrid(QScrollArea):
 
     # --- contenuto ---------------------------------------------------------------------
     def set_entries(self, entries: list[LiftEntry], misplaced: set[str]) -> None:
+        sig = [(repr(e), str(e.folder) in misplaced, status_of(e)) for e in entries]
+        if sig == self._sig and self.cards:
+            return                                  # niente di nuovo: le schede restano (e un trascinamento in corso non si perde)
+        self._sig = sig
         keep = {c.key for c in self.cards if c.selected}
         self._host = QWidget()                      # contenitore nuovo: il vecchio, con le sue schede, se ne va intero
         self._lay = QVBoxLayout(self._host)
@@ -67,6 +73,7 @@ class LibraryGrid(QScrollArea):
             analyzed, corrected = status_of(e)
             card = Card(e, misplaced=str(e.folder) in misplaced, analyzed=analyzed, corrected=corrected)
             card.clicked.connect(self._click)
+            card.drag_started.connect(self._drag)
             card.double_clicked.connect(lambda c: self.opened.emit(c.entry))
             card.context_requested.connect(self._context)
             card.set_selected(card.key in keep)
@@ -98,6 +105,13 @@ class LibraryGrid(QScrollArea):
                 c.set_selected(c is card)
             self._anchor = card
         self.selection_changed.emit(self.selected())
+
+    def _drag(self, card: Card) -> None:
+        if not card.selected:
+            self._click(card, Qt.KeyboardModifier.NoModifier)
+        folders = [e.folder for e in self.selected()]
+        pic = card.grab().scaledToWidth(110, Qt.TransformationMode.SmoothTransformation)
+        start_drag(self, folders, pic)
 
     def _context(self, card: Card, pos: QPoint) -> None:
         if not card.selected:

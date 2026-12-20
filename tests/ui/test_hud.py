@@ -93,3 +93,26 @@ def test_panels_share_one_width(win):  # noqa: F811
         QTest.qWait(500)
         widths.add(win.side.width())
     assert len(widths) == 1
+
+
+def test_go_home_is_idempotent_and_back_to_video(win):  # noqa: F811
+    win.show_library()
+    win.go_home()
+    assert win.stack.currentWidget() is win.library          # File → Libreria in Libreria: resta lì
+    win.working = "x.mp4"
+    win.back_to_video()
+    assert win.stack.currentWidget() is win.editor_room
+
+
+def test_menu_bar_follows_room(win):  # noqa: F811
+    def visible():
+        return {a.text().replace("&", "") for a in win.menuBar().actions() if a.isVisible()}
+
+    win.show_library()
+    assert "Correggi" not in visible() and "Riproduzione" not in visible() and "File" in visible()
+    space = next(a for a in win.actions() if a.text() == "Riproduci / pausa")
+    assert not space.isEnabled()                                # nemmeno la scorciatoia scatta in Libreria
+    pal = next(a for a in win.actions() if a.text().startswith("Palette"))
+    assert pal.isEnabled()
+    win.show_editor()
+    assert {"Correggi", "Riproduzione", "Analisi"} <= visible() and space.isEnabled()

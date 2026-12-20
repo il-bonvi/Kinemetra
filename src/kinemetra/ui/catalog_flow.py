@@ -83,12 +83,13 @@ def _show_bar(win, cat: Catalog, paths: list[str], then) -> None:
     win.statusBar().showMessage("Scegli atleta e alzata, o lascia «Uncategorized», poi «Importa».")
 
 
-def lift_types(win) -> None:
-    from kinemetra.ui.catalog_lifts import LiftTypesDialog
+def settings(win) -> None:
+    """Impostazioni → Catalogo: cartella, tipi di alzata, unione di «Senza categoria»."""
+    from kinemetra.ui.catalog_settings import CatalogSettings
 
     cat = current(win)
     if cat is not None:
-        LiftTypesDialog(cat, win).exec()
+        CatalogSettings(cat, lambda: choose_root(win), win).exec()
         win.library.refresh()
 
 
@@ -101,6 +102,7 @@ def install(win) -> None:
     lib.import_requested.connect(lambda paths: start_import(win, paths))
     lib.edit_requested.connect(lambda entries: edit(win, entries))
     lib.root_requested.connect(lambda: choose_root(win))
+    lib.settings_requested.connect(lambda: settings(win))
     lib.message.connect(win.statusBar().showMessage)
     bar.imported.connect(lambda _e: lib.refresh())
     bar.edited.connect(lambda _e: lib.refresh())

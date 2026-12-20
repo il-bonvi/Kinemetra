@@ -26,6 +26,7 @@ from kinemetra.ui.graph import AngleGraph
 from kinemetra.ui.import_bar import ImportBar
 from kinemetra.ui.jobs import JobMixin
 from kinemetra.ui.library_view import LibraryView
+from kinemetra.ui import menus
 from kinemetra.ui.menus import build_menus
 from kinemetra.ui.player import PlayerController
 from kinemetra.ui.scroll import scrollable
@@ -110,6 +111,7 @@ class MainWindow(JobMixin, QMainWindow):
         self.palette = CommandPalette(self)
         self._setup_overlays()
         build_menus(self)
+        menus.apply_room(self, False)
         self._connect()
         self.statusBar().showMessage("Apri un video (Ctrl+O) o trascinalo qui.")
 
@@ -160,15 +162,22 @@ class MainWindow(JobMixin, QMainWindow):
     def show_library(self) -> None:
         self.player.pause()
         self.library.refresh()
+        menus.apply_room(self, True)
         self.stack.fade_to(self.library)
 
     def show_editor(self) -> None:
+        menus.apply_room(self, False)
         self.stack.fade_to(self.editor_room)
 
     def go_home(self) -> None:
         """Il tasto Home: porta alla Libreria; se ci sei già non fa niente."""
         if self.stack.currentWidget() is not self.library:
             self.show_library()
+
+    def back_to_video(self) -> None:
+        """Dalla Libreria all'editor, se c'è un video aperto; altrimenti non fa niente."""
+        if self.working and self.stack.currentWidget() is self.library:
+            self.show_editor()
 
     def toggle_fullscreen(self) -> None:
         self.showNormal() if self.isFullScreen() else self.showFullScreen()

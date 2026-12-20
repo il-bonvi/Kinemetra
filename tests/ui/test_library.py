@@ -237,3 +237,60 @@ def test_home_button_and_tool_rail_structure(tmp_path):
     assert win.current_panel() is win.analysis_panel
     win.editor.rail.buttons[1].click()
     assert win.current_panel() is None
+
+
+def test_drag_cards_onto_athlete(tmp_path):
+    from PySide6.QtCore import QPointF
+    from PySide6.QtGui import QDropEvent
+
+    from kinemetra.ui.library_drag import pack
+
+    cat = _cat(tmp_path)
+    lib = LibraryView()
+    lib.resize(900, 600)
+    lib.show()
+    lib.set_catalog(cat)
+    mario = [e for e in cat.entries() if e.athlete == "Mario"]
+    anna_row = next(r for r in range(lib.athletes.count()) if lib.athletes.item(r).data(Qt.ItemDataRole.UserRole) == "Anna")
+    pos = lib.athletes.visualItemRect(lib.athletes.item(anna_row)).center()
+    mime = pack([e.folder for e in mario])          # il QDropEvent non possiede i dati: restano vivi qui
+    ev = QDropEvent(QPointF(pos), Qt.DropAction.MoveAction, mime,
+                    Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
+    lib.athletes.dropEvent(ev)
+    assert {e.athlete for e in cat.entries() if e.lift in ("squat", "stacco")} == {"Anna"}
+    assert len(cat.entries(athlete="Anna")) == 3
+    # «Tutti» (riga 0) non è una destinazione
+    tutti = lib.athletes.visualItemRect(lib.athletes.item(0)).center()
+    assert lib.athletes._target(tutti) is None
+
+
+def test_refresh_without_changes_keeps_cards(tmp_path):
+    cat = _cat(tmp_path)
+    lib = LibraryView()
+    lib.resize(900, 600)
+    lib.show()
+    lib.set_catalog(cat)
+    before = [id(c) for c in lib.grid.cards]
+    lib.refresh()                       # p.es. la finestra torna attiva: le schede non vengono ricreate
+    assert [id(c) for c in lib.grid.cards] == before
+
+
+def test_catalog_settings_dialog(tmp_path):
+    from kinemetra.ui.catalog_settings import CatalogSettings
+
+    cat = _cat(tmp_path)
+    dlg = CatalogSettings(cat, lambda: None)
+    assert str(cat.root) in dlg.root.text()
+    assert dlg.types.names.count() == len(cat.lifts())
+    assert dlg.legacy_btn.isHidden()
+    dlg.types._try(cat.add_lift_type, "girata")
+    assert "girata" in cat.lifts() and dlg.types.names.count() == len(cat.lifts())
+
+
+def test_settings_button_and_library_shortcut_stay_in_library(tmp_path):
+    lib = LibraryView()
+    got = []
+    lib.settings_requested.connect(lambda: got.append(1))
+    lib.settings_btn.click()
+    assert got == [1]
+
