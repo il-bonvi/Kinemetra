@@ -116,6 +116,7 @@ QPushButton[variant="chip"]:checked { background: $sel; color: $testo; border-co
 
 QLabel#Hud { background: rgba(20,19,18,170); color: #ebe6dc; border-radius: ${r_s}px; padding: 4px 8px; }
 QFrame#ContextBar { background: $superficie; border: 1px solid $linea_forte; border-radius: ${r_l}px; }
+QLabel#Warn { color: $attenzione; }
 QLabel[step="done"] { color: $ok; }
 QLabel[step="review"] { color: $attenzione; }
 QFrame#Palette { background: $superficie; border: 1px solid $linea_forte; border-radius: ${r_l}px; }

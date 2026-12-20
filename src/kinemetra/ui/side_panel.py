@@ -6,10 +6,11 @@ from __future__ import annotations
 from PySide6.QtCore import Property, Signal
 from PySide6.QtWidgets import QFrame, QLabel, QSplitter, QStackedWidget, QVBoxLayout, QWidget
 
+from kinemetra.ui.fit import shrinkable
 from kinemetra.ui.theme import motion
 
 _FREE = 16777215          # QWIDGETSIZE_MAX
-_MIN, _DEFAULT = 280, 340
+_MIN, _DEFAULT = 300, 360
 
 
 class SidePanel(QFrame):
@@ -38,14 +39,16 @@ class SidePanel(QFrame):
 
     def add(self, widget: QWidget, title: str, content: QWidget | None = None) -> int:
         """`content`: il pannello vero (dentro un'area scorrevole): serve a sapere quanto spazio chiede."""
+        shrinkable(content or widget)
         self._titles.append(title)
         self._content.append(content or widget)
         return self.stack.addWidget(widget)
 
-    def _need(self, i: int) -> int:
-        """Larghezza minima perché il pannello non si tagli (con margini e barra di scorrimento)."""
+    def _need(self, _i: int = 0) -> int:
+        """Larghezza uguale per tutti gli strumenti: quanto chiede il più largo (con margini e barra di scorrimento)."""
         cap = int(0.6 * (self._splitter.width() or 1200))
-        return max(_MIN, min(cap, self._content[i].minimumSizeHint().width() + 44))
+        want = max((c.minimumSizeHint().width() for c in self._content), default=0) + 44
+        return max(_MIN, min(cap, want))
 
     def index(self) -> int:
         return self._index

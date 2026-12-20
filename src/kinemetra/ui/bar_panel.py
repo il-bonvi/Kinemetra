@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QDoubleSpinBox, QHBoxLayout, QLabel,
+from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QDoubleSpinBox, QLabel,
                                QPushButton, QRadioButton, QTableWidget, QTableWidgetItem,
                                QVBoxLayout, QWidget)
 
 from kinemetra.barbell.metrics import BarMetrics
-from kinemetra.ui.kit import Section
+from kinemetra.ui.kit import FlowLayout, Section
 
 ROWS = ["Escursione verticale", "Escursione orizzontale", "Percorso", "Durata della salita",
         "Velocità media in salita", "Velocità di picco in salita", "Velocità di picco in discesa"]
@@ -26,7 +26,7 @@ class BarPanel(QWidget):
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
         lay = QVBoxLayout(self)
-        row = QHBoxLayout()
+        row = FlowLayout(gap=6, equal=True)
         self._detect = self._btn("1. Rileva attrezzi  [Ctrl+B]", self.detect_requested.emit,
                                  "Cerca dischi e attrezzi in tutto il video (si salva accanto al video)")
         self._pick = self._btn("2. Scegli oggetto  [B]", self.pick_requested.emit,
@@ -34,7 +34,7 @@ class BarPanel(QWidget):
         row.addWidget(self._detect)
         row.addWidget(self._pick)
         lay.addLayout(row)
-        row2 = QHBoxLayout()
+        row2 = FlowLayout(gap=6, equal=True)
         self.show_overlay = QCheckBox("Mostra traiettoria sul video")
         self.show_overlay.setChecked(True)
         self.show_overlay.toggled.connect(self.overlay_toggled.emit)

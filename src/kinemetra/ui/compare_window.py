@@ -7,14 +7,14 @@ from pathlib import Path
 from PySide6.QtCore import QSettings, Qt
 from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import (QComboBox, QFileDialog, QHBoxLayout, QLabel, QMainWindow, QMessageBox,
-                               QPushButton, QSpinBox, QSplitter, QVBoxLayout, QWidget)
+                               QSpinBox, QSplitter, QVBoxLayout, QWidget)
 
 from kinemetra import workflow as wf
+from kinemetra.ui.kit import Button
 from kinemetra.angles import load_preset
 from kinemetra.compare import (Lift, align, auto_keyframes, compare_metrics, load_lift,
                                write_comparison_csv)
 from kinemetra.ingest import ingest
-from kinemetra.ui import theme
 from kinemetra.ui.compare_plot import ComparePlot
 from kinemetra.ui.compare_table import CompareTable
 from kinemetra.ui.lift_pane import LiftPane
@@ -52,12 +52,12 @@ class CompareWindow(QMainWindow):
         self.polarity = self._combo(POLARITIES)
         self.n_keys = QSpinBox()
         self.n_keys.setRange(1, 6)
-        find = QPushButton("Trova punti chiave")
-        find.setToolTip("Propone i punti chiave dai minimi/massimi dell'angolo scelto, in entrambe le alzate")
+        find = Button("Trova punti chiave", "primary",
+                      tip="Propone i punti chiave dai minimi/massimi dell'angolo scelto, in entrambe le alzate")
         find.clicked.connect(self.auto_keys)
-        clear = QPushButton("Cancella punti chiave")
+        clear = Button("Cancella punti chiave", "ghost")
         clear.clicked.connect(self.clear_keys)
-        csv_btn = QPushButton("Esporta CSV")
+        csv_btn = Button("Esporta CSV", "secondary")
         csv_btn.clicked.connect(self.export_csv)
         row1, row2 = QHBoxLayout(), QHBoxLayout()
         for label, w in (("Allineamento", self.mode), ("Grandezza", self.quantity), ("Angolo", self.angle)):
@@ -72,7 +72,7 @@ class CompareWindow(QMainWindow):
         row2.addWidget(clear)
         row2.addStretch(1)
         self.status = QLabel()
-        self.status.setStyleSheet(f"color: {theme.tokens().attenzione};")
+        self.status.setObjectName("Warn")
         self.plot, self.table = ComparePlot(), CompareTable()
         top = QSplitter(Qt.Orientation.Horizontal)
         top.addWidget(self.pa)

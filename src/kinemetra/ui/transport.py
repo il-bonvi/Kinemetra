@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import QSize, Qt, Signal
-from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QPushButton, QWidget
+from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QWidget
 
 from kinemetra.ui import icons, theme
 from kinemetra.ui.speed_combo import SpeedCombo
@@ -56,14 +56,17 @@ class TransportBar(QWidget):
         self._view.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self._view.setToolTip("Vista: video, solo scheletro su nero, oppure affiancati (V)")
         self._view.currentIndexChanged.connect(lambda i: self.view_changed.emit(VIEWS[i][1]))
+        self._view.setMinimumWidth(96)
         lay.addWidget(self._view)
         lay.addStretch(1)
         self._time = QLabel("—")
         theme.tabular(self._time)
+        self._time.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)   # cede spazio ai comandi
+        self._time.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         lay.addWidget(self._time)
 
     @staticmethod
-    def _button(name, tip, fn, width=44, repeat=False) -> QPushButton:
+    def _button(name, tip, fn, width=38, repeat=False) -> QPushButton:
         """Pulsante con icona (`name` è anche il suo nome accessibile)."""
         b = QPushButton()
         b.setIcon(icons.icon(name, 20))

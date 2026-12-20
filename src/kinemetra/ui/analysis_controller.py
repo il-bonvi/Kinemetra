@@ -208,7 +208,7 @@ class AnalysisController(QObject):
         keep = self.panel.visible_keys() if self.panel.table.rowCount() else None
         if keep is not None and not keep & set(r.values):
             keep = None
-        self.panel.set_result(self.graph.colors(list(r.values)), wf.summarize(r), keep)
+        self.panel.set_result(self.graph.colors(list(r.values)), wf.summarize(r), keep, r.values)
         self.graph.setVisible(True)
         self.angle_keys.emit(self.graph.colors(list(r.values)))
         self.result_changed.emit()

@@ -68,3 +68,28 @@ def test_speed_custom_ends_on_outside_click(win):  # noqa: F811
     QTest.mouseClick(win.editor.topbar.context, Qt.MouseButton.LeftButton)
     QTest.qWait(80)
     assert not c.isEditable()
+
+
+def test_sparkline_reduce_and_column(win):  # noqa: F811
+    import numpy as np
+    from kinemetra.ui.spark_delegate import SERIES, reduce
+    v = np.sin(np.linspace(0, 6, 1000))
+    r = reduce(v)
+    assert len(r) == 80 and abs(np.nanmax(r) - 1) < 0.1
+    assert len(reduce(np.arange(10.0))) == 10
+    win.analysis_panel.set_result({"ginocchio": "#ff0000"}, {}, None, {"ginocchio": v})
+    t = win.analysis_panel.table
+    assert t.columnCount() == 5 and t.item(0, 4).data(SERIES) is not None
+
+
+def test_panels_share_one_width(win):  # noqa: F811
+    from PySide6.QtTest import QTest
+    win.resize(900, 640)
+    win.show()
+    win.show_editor()
+    widths = set()
+    for i in range(5):
+        win.editor.show_tool(i)
+        QTest.qWait(500)
+        widths.add(win.side.width())
+    assert len(widths) == 1

@@ -7,10 +7,11 @@ from PySide6.QtWidgets import QLayout, QWidgetItem
 
 
 class FlowLayout(QLayout):
-    def __init__(self, parent=None, gap: int = 10) -> None:
+    def __init__(self, parent=None, gap: int = 10, equal: bool = False) -> None:
         super().__init__(parent)
         self._items: list[QWidgetItem] = []
         self._gap = gap
+        self._equal = equal
         self.setContentsMargins(0, 0, 0, 0)
 
     def addItem(self, item) -> None:
@@ -51,13 +52,25 @@ class FlowLayout(QLayout):
     def _place(self, rect: QRect, apply: bool) -> int:
         m = self.contentsMargins()
         area = rect.adjusted(m.left(), m.top(), -m.right(), -m.bottom())
-        x, y, row_h = area.x(), area.y(), 0
+        rows: list[list] = [[]]
+        x = area.x()
         for it in self._items:
-            sz = it.sizeHint()
-            if x + sz.width() > area.right() + 1 and row_h > 0:
-                x, y, row_h = area.x(), y + row_h + self._gap, 0
+            w = it.sizeHint().width()
+            if rows[-1] and x + w > area.right() + 1:
+                rows.append([])
+                x = area.x()
+            rows[-1].append(it)
+            x += w + self._gap
+        y = area.y()
+        for r, row in enumerate(rows):
+            h = max((it.sizeHint().height() for it in row), default=0)
             if apply:
-                it.setGeometry(QRect(QPoint(x, y), sz))
-            x += sz.width() + self._gap
-            row_h = max(row_h, sz.height())
-        return y + row_h - rect.y() + m.bottom()
+                widths = [it.sizeHint().width() for it in row]
+                if self._equal and row:               # la riga si riempie, con parti uguali
+                    widths = [max(1, (area.width() - self._gap * (len(row) - 1)) // len(row))] * len(row)
+                x = area.x()
+                for it, w in zip(row, widths):
+                    it.setGeometry(QRect(QPoint(x, y), QSize(w, h)))
+                    x += w + self._gap
+            y += h + (self._gap if r < len(rows) - 1 else 0)
+        return y - rect.y() + m.bottom()

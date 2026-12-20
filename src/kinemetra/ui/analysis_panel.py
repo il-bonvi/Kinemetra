@@ -5,13 +5,14 @@ from __future__ import annotations
 import numpy as np
 from PySide6.QtCore import QSettings, Qt, Signal
 from PySide6.QtGui import QColor
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFormLayout, QHBoxLayout,
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFormLayout,
                                QLabel, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout,
                                QWidget)
 
 from kinemetra.angles import list_presets
 from kinemetra.device import set_preference
-from kinemetra.ui.kit import Section
+from kinemetra.ui.spark_delegate import COLOR, SERIES, SparkDelegate, reduce
+from kinemetra.ui.kit import FlowLayout, HintTable, Section
 from kinemetra.workflow import Extremes
 
 SIDES = [("Come il preset", None), ("Vicino alla camera", "auto"), ("Sinistro", "left"),
@@ -32,7 +33,7 @@ class AnalysisPanel(QWidget):
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
         lay = QVBoxLayout(self)
-        row = QHBoxLayout()
+        row = FlowLayout(gap=6, equal=True)
         self._pick = self._button("1. Scegli atleta  [A]", "Mostra le persone nel frame corrente: "
                                   "clicca sull'atleta", self.pick_requested.emit)
         self._run = self._button("2. Analizza  [Ctrl+R]", "Tracking, posa e angoli (la prima volta "
@@ -103,13 +104,22 @@ class AnalysisPanel(QWidget):
         for w in (self.preset, self.side, self.facing, self.cutoff):
             w.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
 
-        self.table = QTableWidget(0, 4)
-        self.table.setHorizontalHeaderLabels(["Angolo", "Ora", "Min", "Max"])
+        self.table = HintTable(0, 5, "Nessuna analisi.\nScegli l'atleta e premi «Analizza».")
+        self.table.setHorizontalHeaderLabels(["Angolo", "Ora", "Min", "Max", "Curva"])
+        self.table.setItemDelegateForColumn(4, SparkDelegate(self.table))
         self.table.verticalHeader().hide()
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.table.setSelectionMode(QTableWidget.SelectionMode.NoSelection)
         self.table.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.table.horizontalHeader().setStretchLastSection(True)
+        self.table.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.table.setMinimumWidth(250)
+        hh = self.table.horizontalHeader()
+        hh.setStretchLastSection(False)
+        for c, (mode, w) in enumerate(((hh.ResizeMode.Stretch, 0), (hh.ResizeMode.Fixed, 50), (hh.ResizeMode.Fixed, 56),
+                                       (hh.ResizeMode.Fixed, 56), (hh.ResizeMode.Fixed, 62))):
+            hh.setSectionResizeMode(c, mode)
+            if w:
+                self.table.setColumnWidth(c, w)
         self.table.itemChanged.connect(lambda i: i.column() == 0 and self.visibility_changed.emit())
         self.table.cellClicked.connect(self._cell_clicked)
         lay.addWidget(self.table, 1)
@@ -163,7 +173,7 @@ class AnalysisPanel(QWidget):
                 if self.table.item(r, 0).checkState() == Qt.CheckState.Checked}
 
     def set_result(self, colors: dict[str, str], summary: dict[str, Extremes | None],
-                   keep: set[str] | None = None) -> None:
+                   keep: set[str] | None = None, series: dict | None = None) -> None:
         self.table.blockSignals(True)
         self.table.setRowCount(len(colors))
         for r, (k, color) in enumerate(colors.items()):
@@ -174,21 +184,23 @@ class AnalysisPanel(QWidget):
             name.setForeground(QColor(color))
             e = summary.get(k)
             cells = [name, QTableWidgetItem("—"),
-                     QTableWidgetItem("—" if e is None else f"{e.minimum:.1f}° ({e.frame_min})"),
-                     QTableWidgetItem("—" if e is None else f"{e.maximum:.1f}° ({e.frame_max})")]
+                     QTableWidgetItem("—" if e is None else f"{e.minimum:.1f}°"),
+                     QTableWidgetItem("—" if e is None else f"{e.maximum:.1f}°"),
+                     QTableWidgetItem("")]
+            if series is not None and k in series:
+                cells[4].setData(SERIES, reduce(series[k]))
+                cells[4].setData(COLOR, color)
             if e is not None:
                 cells[2].setData(Qt.ItemDataRole.UserRole, e.frame_min)
                 cells[3].setData(Qt.ItemDataRole.UserRole, e.frame_max)
-                cells[2].setToolTip("Clic: vai al frame del minimo")
-                cells[3].setToolTip("Clic: vai al frame del massimo")
+                cells[2].setToolTip(f"Clic: vai al frame del minimo ({e.frame_min})")
+                cells[3].setToolTip(f"Clic: vai al frame del massimo ({e.frame_max})")
             if e is not None and not e.reliable:
                 for c in cells[2:]:
                     c.setForeground(QColor(150, 150, 150))
                     c.setToolTip("Nessun frame affidabile")
             for c, item in enumerate(cells):
                 self.table.setItem(r, c, item)
-        self.table.resizeColumnsToContents()
-        self.table.setColumnWidth(1, 72)
         self.table.blockSignals(False)
         self._csv.setEnabled(bool(colors))
 
