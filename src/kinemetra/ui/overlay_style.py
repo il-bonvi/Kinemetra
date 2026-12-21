@@ -38,8 +38,8 @@ PALETTES = {
     "Verde": ((60, 225, 60), (60, 225, 60), (60, 225, 60)),
 }
 CUSTOM = "Personalizzata"
-SIDES = [("Entrambi i lati", None), ("Solo destro", "right"), ("Solo sinistro", "left")]
-FAR_MODES = [("Sempre", "always"), ("Nascosto", "never"), ("Solo negli intervalli", "ranges")]
+SIDES = [("Entrambi i lati", None), ("Solo lato vicino", "near"), ("Solo lato lontano", "far"),
+         ("Lato lontano solo negli intervalli", "ranges")]
 POINT_MODES = [("Come gli angoli", "angle"), ("Come le linee", "lines"), ("Per parte", "part"), ("Un solo colore", "single")]
 DEFAULT_CUSTOM = ("#50aaff", "#ffaa3c", "#ebebeb")                      # sinistro, destro, centro
 DEFAULT_PART_COLORS = ("#ebebeb", "#ebebeb", "#ffaa3c", "#ffd23c", "#50aaff", "#50e0a0")  # come PARTS
@@ -148,6 +148,11 @@ class OverlayStyle:
 
     def at_frame(self, frame: int, near: str | None) -> OverlayStyle:
         """Lo stesso stile al frame dato: il lato lontano si vede solo se la regola lo prevede."""
+        if self.side in ("near", "far"):                 # scelta rispetto alla camera: si traduce nel lato vero
+            if near not in ("left", "right"):
+                return replace(self, side=None)          # lato vicino non ancora noto: si vede tutto
+            other = "right" if near == "left" else "left"
+            return replace(self, side=near if self.side == "near" else other, near_side=near)
         if near not in ("left", "right"):
             return self
         if self.side is not None or self.far_mode == "always" or (

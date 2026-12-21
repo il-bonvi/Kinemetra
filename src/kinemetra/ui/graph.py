@@ -6,11 +6,14 @@ import numpy as np
 import pyqtgraph as pg
 from PySide6.QtCore import Qt, Signal
 
+from kinemetra.ui.graph_legend import GraphLegend
+
 PALETTE = ["#4ea8ff", "#ffa94d", "#6bd68a", "#ff6b81", "#c792ea", "#e6d35a", "#5fd4d4", "#b0b0b0"]
 
 
 class AngleGraph(pg.PlotWidget):
     seek_requested = Signal(int)
+    curves_changed = Signal(dict, object)       # colori e curve accese: per la lista in Aspetto
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
@@ -27,6 +30,9 @@ class AngleGraph(pg.PlotWidget):
         self._n = 0
         self._items: list = []
         self.scene().sigMouseClicked.connect(self._clicked)
+        self.curve_legend = GraphLegend(self)
+        self.curve_legend.hide()
+        self.curve_toggled = self.curve_legend.toggled
 
     def colors(self, keys: list[str]) -> dict[str, str]:
         return {k: PALETTE[i % len(PALETTE)] for i, k in enumerate(keys)}
@@ -53,7 +59,14 @@ class AngleGraph(pg.PlotWidget):
                 self._items.append(it)
         if not values:
             self._n = 0
+        self.curve_legend.set_curves(colors, visible)
+        self.curves_changed.emit(colors, set(visible))
         self.enableAutoRange()
+
+    def resizeEvent(self, ev) -> None:
+        super().resizeEvent(ev)
+        if "curve_legend" in self.__dict__:
+            self.curve_legend.place()
 
     def set_position(self, frame: int) -> None:
         self._cursor.setValue(frame / self._fps)

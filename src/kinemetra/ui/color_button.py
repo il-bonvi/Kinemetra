@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Signal
-from PySide6.QtGui import QColor
-from PySide6.QtWidgets import QColorDialog, QPushButton
+from PySide6.QtWidgets import QPushButton
 
 from kinemetra.ui import theme
+from kinemetra.ui.color_picker import ColorPicker
 
 
 class ColorButton(QPushButton):
@@ -31,7 +31,10 @@ class ColorButton(QPushButton):
         self.setStyleSheet(f"background-color: {self._color}; border: 1px solid {theme.tokens().testo_3};")
 
     def _pick(self) -> None:
-        c = QColorDialog.getColor(QColor(self._color), self, "Scegli il colore")
-        if c.isValid():
-            self.set_color(c.name())
-            self.changed.emit(c.name())
+        self._picker = ColorPicker(self._color, self)
+        self._picker.picked.connect(self._chosen)
+        self._picker.open_near(self)
+
+    def _chosen(self, color: str) -> None:
+        self.set_color(color)
+        self.changed.emit(color)

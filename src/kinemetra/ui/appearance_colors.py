@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Signal
-from PySide6.QtWidgets import (QCheckBox, QGridLayout, QGroupBox, QLabel, QPushButton, QVBoxLayout,
+from PySide6.QtWidgets import (QCheckBox, QGridLayout, QLabel, QPushButton, QVBoxLayout,
                                QWidget)
 
 from kinemetra.pose.skeleton import BONES
 from kinemetra.ui.color_button import ColorButton
+from kinemetra.ui.kit.section import Section
 
 _IT = {"shoulder": "spalla", "elbow": "gomito", "wrist": "polso", "hip": "anca", "knee": "ginocchio",
        "ankle": "caviglia", "heel": "tallone", "toe": "punta", "nose": "naso", "neck": "collo"}
@@ -24,20 +25,15 @@ def bone_label(a: str, b: str) -> str:
     return f"{name(a)}–{name(b)}{side}"
 
 
-class _Fold(QGroupBox):
-    """Gruppo che si apre e si chiude (chiuso di default: sono tante righe)."""
+class _Fold(Section):
+    """Menu a tendina (chiuso di default: sono tante righe)."""
 
     def __init__(self, title: str) -> None:
-        super().__init__(title)
-        self.setCheckable(True)
-        self.setChecked(False)
-        self.body = QWidget()
-        self.grid = QGridLayout(self.body)
+        super().__init__(title, opened=False)
+        self.form.parent().removeItem(self.form)
+        self.grid = QGridLayout()
         self.grid.setContentsMargins(0, 0, 0, 0)
-        lay = QVBoxLayout(self)
-        lay.addWidget(self.body)
-        self.body.setVisible(False)
-        self.toggled.connect(self.body.setVisible)
+        self.body_layout.addLayout(self.grid)
 
 
 class ColorLists(QWidget):
@@ -55,7 +51,7 @@ class ColorLists(QWidget):
         self._shows: dict[str, QCheckBox] = {}
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
-        self.bone_fold = _Fold("Linee una per una")
+        self.bone_fold = _Fold("Segmenti uno per uno")
         for n, (a, b) in enumerate(BONES):
             btn = ColorButton("#ffffff", bone_label(a, b))
             btn.changed.connect(lambda c, k=bone_key(a, b): self._set(self.bone_over, k, c))
@@ -65,7 +61,7 @@ class ColorLists(QWidget):
         reset = QPushButton("Ripristina i colori delle linee")
         reset.clicked.connect(lambda _=False: self._reset(self.bone_over))
         self.bone_fold.grid.addWidget(reset, len(BONES), 0, 1, 2)
-        self.angle_fold = _Fold("Singoli angoli (valore e colore)")
+        self.angle_fold = _Fold("Angoli uno per uno (valore e colore)")
         self.angle_hint = QLabel("Analizza il video per vedere gli angoli.")
         self.angle_fold.grid.addWidget(self.angle_hint, 0, 0, 1, 3)
         lay.addWidget(self.bone_fold)

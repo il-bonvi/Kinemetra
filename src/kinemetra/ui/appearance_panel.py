@@ -6,9 +6,10 @@ Linee e punti · Colori · Angoli · Ritocchi sul video. «Esporta» sta fisso i
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QSize, Qt, Signal
+from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QGridLayout, QHBoxLayout, QLabel,
-                               QListWidget, QPushButton, QVBoxLayout, QWidget)
+                               QListView, QListWidget, QPushButton, QVBoxLayout, QWidget)
 
 from kinemetra.ui.angles_box import AnglesBox
 from kinemetra.ui.appearance_colors import ColorLists
@@ -16,9 +17,10 @@ from kinemetra.ui.appearance_style import read_style, write_style
 from kinemetra.ui.kit import Section, set_variant
 from kinemetra.ui.color_button import ColorButton
 from kinemetra.ui.element_edits import ElementEdits
+from kinemetra.ui.graph_legend import ChipRow
 from kinemetra.ui.hidden_list import HiddenList
 from kinemetra.ui.look_bar import LookBar
-from kinemetra.ui.overlay_style import (CUSTOM, DEFAULT_CUSTOM, DEFAULT_PART_COLORS, FAR_LOOKS, FAR_MODES,
+from kinemetra.ui.overlay_style import (CUSTOM, DEFAULT_CUSTOM, DEFAULT_PART_COLORS, FAR_LOOKS,
                                         PALETTES, PARTS, POINT_MODES, POINT_STYLES, SIDES, UNCERTAIN, OverlayStyle)
 from kinemetra.ui.scroll import scrollable
 from kinemetra.ui.timecode import format_time
@@ -29,6 +31,8 @@ class AppearancePanel(QWidget):
     export_requested = Signal()
     add_range_requested = Signal()      # aggiungi l'intervallo tra I e O
     goto_requested = Signal(int)        # vai al primo frame di un intervallo
+    graph_toggled = Signal(bool)        # grafico sotto al video acceso/spento
+    angle_toggled = Signal(str, bool)   # un angolo acceso/spento (curva e valore sul video)
     view_requested = Signal(str)        # vista in app: video | black | side
 
     def __init__(self, parent=None) -> None:
@@ -40,7 +44,12 @@ class AppearancePanel(QWidget):
         lay = QVBoxLayout(inner)
         self.looks = LookBar(self.style, self.set_style)
         lay.addWidget(self.looks)
-        self.sections = [self._view_section(), self._skeleton_section(), self._far_section(),
+        side_row = QHBoxLayout()                    # il lato è la prima scelta: vale per tutto il resto
+        self.side = self._combo(SIDES)
+        side_row.addWidget(QLabel("Lato"))
+        side_row.addWidget(self.side, 1)
+        lay.addLayout(side_row)
+        self.sections = [self._shown_section(), self._view_section(), self._skeleton_section(), self._far_section(),
                          self._lines_section(), self._color_section(), self._angles_section(),
                          self._edits_section()]
         for sec in self.sections:
@@ -53,6 +62,20 @@ class AppearancePanel(QWidget):
         self._sync()
 
     # --- sezioni -----------------------------------------------------------------------
+    def _shown_section(self) -> Section:
+        """Cosa si vede: il grafico sotto al video e quali angoli (curve e valori sul video)."""
+        sec = Section("Angoli e grafico")
+        self.graph_check = QCheckBox("Mostra il grafico sotto al video")
+        self.graph_check.setChecked(True)
+        self.graph_check.toggled.connect(self.graph_toggled)
+        sec.form.addRow(self.graph_check)
+        self.angle_toggles = ChipRow()
+        self.angle_toggles.toggled.connect(self.angle_toggled)
+        self.angle_toggles.set_empty_text("Gli angoli compaiono dopo l'analisi.")
+        sec.form.addRow(QLabel("Angoli mostrati (grafico e video)"))
+        sec.form.addRow(self.angle_toggles)
+        return sec
+
     def _view_section(self) -> Section:
         sec = Section("Vista")
         self.view_combo = QComboBox()
@@ -62,8 +85,6 @@ class AppearancePanel(QWidget):
         self.view_combo.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
         self.view_combo.activated.connect(lambda i: self.view_requested.emit(self.view_combo.itemData(i)))
         sec.form.addRow("Vista", self.view_combo)
-        self.side = self._combo(SIDES)
-        sec.form.addRow("Lato", self.side)
         return sec
 
     def _skeleton_section(self) -> Section:
@@ -88,12 +109,10 @@ class AppearancePanel(QWidget):
         return sec
 
     def _far_section(self) -> Section:
-        sec = self.far_section = Section("Lato lontano", opened=False)
-        hint = QLabel("Attivo solo con «Entrambi i lati».")
+        sec = self.far_section = Section("Aspetto del lato lontano", opened=False)
+        hint = QLabel("Come si vede il lato lontano, con «Entrambi i lati» o «solo negli intervalli».")
         hint.setWordWrap(True)
         sec.form.addRow(hint)
-        self.far = self._combo(FAR_MODES)
-        sec.form.addRow("Mostra", self.far)
         self.far_look = self._combo(FAR_LOOKS)
         sec.form.addRow("Aspetto", self.far_look)
         self.far_opacity = self._spin(0.45, 0.1, 1.0, 0.05)
@@ -138,9 +157,10 @@ class AppearancePanel(QWidget):
         return sec
 
     def _color_section(self) -> Section:
-        sec = Section("Colori", opened=False)
+        sec = Section("Segmenti e angoli", opened=False)
         form = self.color_form = sec.form
         self.palette = self._combo([(n, n) for n in PALETTES] + [(CUSTOM, CUSTOM)])
+        self._palette_icons()
         form.addRow("Linee", self.palette)
         self.custom = [self._swatch(c, t) for c, t in zip(DEFAULT_CUSTOM, ("Sinistro", "Destro", "Centro"))]
         self.custom_row = self._row(self.custom)
@@ -161,7 +181,7 @@ class AppearancePanel(QWidget):
         return sec
 
     def _angles_section(self) -> Section:
-        sec = Section("Angoli", opened=False)
+        sec = Section("Valori e archi", opened=False)
         self.angles = AnglesBox()
         self.angles.changed.connect(self.changed)
         self.follow = self.angles.follow
@@ -192,6 +212,30 @@ class AppearancePanel(QWidget):
         return foot
 
     # --- controlli ---------------------------------------------------------------------
+    def _palette_icons(self) -> None:
+        """Ogni tavolozza mostra i suoi tre colori (sinistro, destro, centro) accanto al nome."""
+        self.palette.setView(QListView())          # elenco disegnato dal QSS dell'app, non dal sistema
+        self.palette.setIconSize(QSize(42, 14))
+        for i in range(self.palette.count()):
+            cols = PALETTES.get(self.palette.itemText(i))
+            pm = QPixmap(42, 14)
+            pm.fill(Qt.GlobalColor.transparent)
+            if cols:
+                p = QPainter(pm)
+                p.setRenderHint(QPainter.RenderHint.Antialiasing)
+                for n, c in enumerate(cols):
+                    p.setBrush(QColor(*c))
+                    p.setPen(QColor(128, 128, 128, 140))
+                    p.drawRoundedRect(n * 14, 1, 12, 12, 3, 3)
+                p.end()
+            else:                                    # «Personalizzata»: spettro
+                p = QPainter(pm)
+                for n in range(42):
+                    p.setPen(QColor.fromHslF(n / 42, 0.85, 0.55))
+                    p.drawLine(n, 1, n, 13)
+                p.end()
+            self.palette.setItemIcon(i, QIcon(pm))
+
     def _combo(self, options) -> QComboBox:
         c = QComboBox()
         for text, data in options:
@@ -233,10 +277,10 @@ class AppearancePanel(QWidget):
 
     def _sync(self) -> None:
         """Mostra solo i controlli che servono alle scelte fatte, poi avvisa del cambiamento."""
-        both = self.side.currentData() is None
+        both = self.side.currentData() in (None, "ranges")
         self.far_section.body.setEnabled(both)
         self.far_opacity.setEnabled(both and self.far_look.currentData() == "faded")
-        self.range_box.setVisible(self.far.currentData() == "ranges" and both)
+        self.range_box.setVisible(self.side.currentData() == "ranges")
         for row, on in ((self.custom_row, self.palette.currentData() == CUSTOM),
                         (self.parts_row, self.point_mode.currentData() == "part"),
                         (self.single_row, self.point_mode.currentData() == "single")):

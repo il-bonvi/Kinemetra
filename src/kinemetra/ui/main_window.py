@@ -117,6 +117,12 @@ class MainWindow(JobMixin, QMainWindow):
         self.side.currentChanged.connect(lambda _i: self._update_graphs())
         self.side.currentChanged.connect(                 # con lo strumento Correggi aperto i punti si trascinano
             lambda _i: self.correct.set_editing(self.current_panel() is self.correct_panel))
+        self.graph.curve_toggled.connect(self.analysis_panel.set_curve_visible)
+        self.graph.curves_changed.connect(self.appearance.angle_toggles.set_curves)
+        self.appearance.angle_toggled.connect(self.analysis_panel.set_curve_visible)
+        self.show_graph = str(QSettings("Kinemetra", "Kinemetra").value("graph", "1")) == "1"
+        self.appearance.graph_check.setChecked(self.show_graph)
+        self.appearance.graph_toggled.connect(self._set_graph)
         self.palette = CommandPalette(self)
         self._setup_overlays()
         build_menus(self)
@@ -305,11 +311,21 @@ class MainWindow(JobMixin, QMainWindow):
         self.correct.on_frame(i)
         self.bar.on_frame(i, frame)
 
+    def _set_graph(self, on: bool) -> None:
+        self.show_graph = on
+        QSettings("Kinemetra", "Kinemetra").setValue("graph", "1" if on else "0")
+        if self.appearance.graph_check.isChecked() != on:
+            self.appearance.graph_check.setChecked(on)
+        self._update_graphs()
+
+    def toggle_graph(self) -> None:
+        self._set_graph(not self.show_graph)
+
     def _update_graphs(self) -> None:
         """Un solo grafico alla volta, quello della scheda attiva."""
         on_bar = self.current_panel() is self.bar_panel
         self.bar_graph.setVisible(on_bar and self.bar.has_graph())
-        self.graph.setVisible(not on_bar and self.analysis.result is not None)
+        self.graph.setVisible(not on_bar and self.analysis.result is not None and self.show_graph)
 
     def cancel_pick(self) -> None:
         """Esc: annulla una scelta in corso; se non ce n'è, chiude il pannello degli strumenti."""

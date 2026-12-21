@@ -5,10 +5,24 @@ from __future__ import annotations
 from kinemetra.ui.overlay_style import OverlayStyle
 
 
+def _side_of(choice):
+    """Dalla scelta «Lato» (entrambi, vicino, lontano, lontano a intervalli) al lato dello stile."""
+    return choice if choice in ("near", "far") else None
+
+
+def _side_choice(st: OverlayStyle):
+    """Dallo stile alla scelta «Lato»; gli stili vecchi (destro/sinistro, lontano nascosto) diventano «vicino»."""
+    if st.side in ("left", "right") or (st.side is None and st.far_mode == "never"):
+        return "near"
+    if st.side is None and st.far_mode == "ranges":
+        return "ranges"
+    return st.side
+
+
 def read_style(p) -> OverlayStyle:
     """Lo stile che i controlli di `p` (AppearancePanel) descrivono adesso."""
     return OverlayStyle(
-        side=p.side.currentData(), far_mode=p.far.currentData(),
+        side=_side_of(p.side.currentData()), far_mode="ranges" if p.side.currentData() == "ranges" else "always",
         far_ranges=tuple(p.ranges), far_look=p.far_look.currentData(),
         far_opacity=p.far_opacity.value(), show_hip_center=p.hip_center.isChecked(),
         parts=frozenset(k for k, c in p.parts.items() if c.isChecked()),
@@ -28,7 +42,7 @@ def read_style(p) -> OverlayStyle:
 def write_style(p, st: OverlayStyle) -> None:
     """Imposta i controlli di `p` da uno stile salvato (senza emettere un cambiamento per ognuno)."""
     p.blockSignals(True)
-    for combo, value in ((p.side, st.side), (p.far, st.far_mode), (p.uncertain, st.uncertain),
+    for combo, value in ((p.side, _side_choice(st)), (p.uncertain, st.uncertain),
                          (p.palette, st.palette), (p.point_mode, st.point_mode),
                          (p.point_style, st.point_style), (p.far_look, st.far_look)):
         combo.blockSignals(True)

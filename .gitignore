@@ -67,6 +67,7 @@ ehthumbs.db
 Desktop.ini
 $RECYCLE.BIN/
 *.lnk
+*.bat
 # macOS
 .DS_Store
 .AppleDouble

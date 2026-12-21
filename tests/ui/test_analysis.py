@@ -195,8 +195,8 @@ def test_appearance_reaches_the_view_and_export_dialog(win, clip):
     _open(win, clip)
     ap = win.appearance
     assert win.view.style.side is None and win.view.style.parts == ap.style().parts
-    ap.side.setCurrentIndex(ap.side.findData("right"))
-    assert win.view.style.side == "right"
+    ap.side.setCurrentIndex(ap.side.findData("near"))
+    assert ap.style().side == "near"
     ap.parts["feet"].setChecked(False)
     ap.distal.setChecked(True)
     ap.palette.setCurrentText("Freddo")
@@ -266,7 +266,7 @@ def test_angles_follow_hidden_parts_and_far_side_ranges_and_persistence(win, cli
     assert len(an.labels_at(10)) == n_all
     ap.follow.setChecked(True)
     # lato lontano solo negli intervalli: gli angoli (se calcolati per entrambi i lati) seguono
-    ap.far.setCurrentIndex(ap.far.findData("ranges"))
+    ap.side.setCurrentIndex(ap.side.findData("ranges"))
     win.mark_in, win.mark_out = 10, 20
     ap.add_range_requested.emit()
     assert ap.ranges == [(10, 20)] and not ap.range_box.isHidden()

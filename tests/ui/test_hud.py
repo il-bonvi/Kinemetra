@@ -116,3 +116,54 @@ def test_menu_bar_follows_room(win):  # noqa: F811
     assert pal.isEnabled()
     win.show_editor()
     assert {"Correggi", "Riproduzione", "Analisi"} <= visible() and space.isEnabled()
+
+
+def test_side_choice_is_relative_to_camera():
+    from kinemetra.ui.overlay_style import OverlayStyle
+    st = OverlayStyle(side="near")
+    assert st.at_frame(0, "left").side == "left" and st.at_frame(0, "right").side == "right"
+    assert OverlayStyle(side="far").at_frame(0, "left").side == "right"
+    assert OverlayStyle(side="far").at_frame(0, "right").side == "left"
+    assert OverlayStyle(side="far").at_frame(0, None).side is None       # senza analisi si vede tutto
+    assert OverlayStyle(side="far").at_frame(0, "left").hides_side("l_knee")
+
+
+def test_graph_legend_toggles_curves(win):  # noqa: F811
+    import numpy as np
+    from PySide6.QtTest import QTest
+    v = {"ginocchio": np.arange(10.0), "anca": np.arange(10.0)}
+    un = {k: np.zeros(10, bool) for k in v}
+    win.analysis_panel.set_result(win.graph.colors(list(v)), {}, None, v)
+    win.graph.set_data(v, un, 25.0, {"ginocchio", "anca"})
+    assert len(win.graph.curve_legend._chips) == 2
+    win.graph.curve_legend._chips[0].click()
+    QTest.qWait(50)
+    assert win.analysis_panel.visible_keys() == {"anca"}
+
+
+def test_graph_toggle_and_angle_toggles_in_appearance(win):  # noqa: F811
+    import numpy as np
+    from PySide6.QtTest import QTest
+    v = {"busto": np.arange(10.0), "ginocchio": np.arange(10.0)}
+    win.analysis_panel.set_result(win.graph.colors(list(v)), {}, None, v)
+    win.graph.set_data(v, {k: np.zeros(10, bool) for k in v}, 25.0, set(v))
+    assert len(win.appearance.angle_toggles._chips) == 2           # la lista è in Aspetto
+    win.appearance.angle_toggles._chips[0].click()
+    QTest.qWait(50)
+    assert win.analysis_panel.visible_keys() == {"ginocchio"}
+    win.appearance.graph_check.setChecked(False)
+    assert win.show_graph is False and not win.graph.isVisibleTo(win)
+    win.toggle_graph()
+    assert win.show_graph is True and win.appearance.graph_check.isChecked()
+
+
+def test_side_choice_merges_far_mode():
+    from kinemetra.ui.appearance_panel import AppearancePanel
+    ap = AppearancePanel()
+    ap.side.setCurrentIndex(ap.side.findData("ranges"))
+    st = ap.style()
+    assert st.side is None and st.far_mode == "ranges"
+    ap.side.setCurrentIndex(ap.side.findData(None))
+    assert ap.style().far_mode == "always"
+    ap.set_style(ap.style().__class__(side=None, far_mode="never"))   # stile vecchio: lontano nascosto = solo vicino
+    assert ap.side.currentData() == "near"

@@ -53,6 +53,7 @@ def build_menus(win) -> None:
     bar.insertAction(bar.actions()[0], home)
     z = win.menuBar().addMenu("&Vista")
     win.room_menus["view"] = z
+    act(z, "Mostra/nascondi il grafico degli angoli", ["G"], win.toggle_graph)
     act(z, "Palette dei comandi…", ["Ctrl+P"], win.palette.open)
     act(z, "Schermo intero", ["F11"], win.toggle_fullscreen)
     act(z, "Mostra/nascondi dati sul video", ["H"], win.toggle_hud)

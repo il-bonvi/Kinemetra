@@ -128,14 +128,14 @@ def test_saved_looks_roundtrip_and_undo(tmp_path, monkeypatch):
     ap = AppearancePanel()
     ap.glow.setValue(0.7)
     ap.width_r.setValue(3.5)
-    ap.side.setCurrentIndex(ap.side.findData("right"))
+    ap.side.setCurrentIndex(ap.side.findData("near"))
     assert ap.looks.save_current("Il mio stile") == "Il mio stile"
     assert "★ Il mio stile" in [ap.looks.combo.itemText(i) for i in range(ap.looks.combo.count())]
     ap.looks.apply("Minimale")
     assert ap.style().glow == 0.0
     ap.looks.apply("★ Il mio stile")
     assert ap.style().glow == 0.7 and ap.style().width_right == 3.5
-    assert ap.style().side == "right"                            # il lato non e' parte dello stile
+    assert ap.style().side == "near"                             # il lato non e' parte dello stile
     ap.looks.delete_one("Il mio stile")
     assert ap.looks.combo.count() == 1 + len(QUICK_STYLES)
 

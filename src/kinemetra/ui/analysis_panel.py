@@ -168,6 +168,13 @@ class AnalysisPanel(QWidget):
         if frame is not None:
             self.goto_requested.emit(int(frame))
 
+    def set_curve_visible(self, key: str, on: bool) -> None:
+        """Accende o spegne una curva (stessa spunta della tabella: il grafico si ridisegna da solo)."""
+        for r in range(self.table.rowCount()):
+            it = self.table.item(r, 0)
+            if it.data(Qt.ItemDataRole.UserRole) == key:
+                it.setCheckState(Qt.CheckState.Checked if on else Qt.CheckState.Unchecked)
+
     def visible_keys(self) -> set[str]:
         return {self.table.item(r, 0).data(Qt.ItemDataRole.UserRole) for r in range(self.table.rowCount())
                 if self.table.item(r, 0).checkState() == Qt.CheckState.Checked}
