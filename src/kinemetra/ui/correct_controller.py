@@ -30,7 +30,7 @@ class CorrectController(QObject):
         self.corr: Corrections | None = None
         self._video = None
         self._index = 0
-        self._name = ""                                   # punto scelto
+        self._names: list[str] = []                       # punti scelti
         self._ends: dict[str, int] = {}                   # estremi A e B dell'intervallo
         view.editor.moved.connect(self._on_moved)
         view.editor.selected.connect(self._on_selected)
@@ -56,14 +56,14 @@ class CorrectController(QObject):
         """Cambia l'analisi (video aperto, analisi nuova o ricalcolata)."""
         a, video = self.analysis.analysis, self.analysis.video
         if a is None or video is None:
-            self.corr, self._video, self._name = None, None, ""
+            self.corr, self._video, self._names = None, None, []
             self.panel.set_enabled(False)
             self.view.editor.set_enabled(False)
             self.view.editor.set_marks({}, None)
             self.reviewed_changed.emit([], [])
             return
         if video != self._video or self.corr is None:
-            self._video, self._name, self._ends = video, "", {}
+            self._video, self._names, self._ends = video, [], {}
             self._show_ends()
             try:
                 self.corr = load_corrections(video) or Corrections(a.meta.model)
@@ -87,8 +87,8 @@ class CorrectController(QObject):
     def toggle_editing(self) -> None:
         self.set_editing(not self.view.editor.enabled)
 
-    def _on_selected(self, name: str) -> None:
-        self._name = name
+    def _on_selected(self, names: list[str]) -> None:
+        self._names = list(names)
         self._refresh()
 
     def _refresh(self) -> None:
@@ -97,10 +97,11 @@ class CorrectController(QObject):
             return
         status, pts = c.status(i), c.points_at(i)
         self.panel.set_frame(status, len(pts), status == CONFIRMED)
-        name = self._name
-        self.view.editor.set_selected(name)
-        self.panel.set_point(point_label(name) if name else None, bool(pts.get(name, 0) & OCCLUDED),
-                             name in pts)
+        names = self._names
+        self.view.editor.set_selected(names)
+        self.panel.set_point([point_label(n) for n in names],
+                             bool(names) and all(pts.get(n, 0) & OCCLUDED for n in names),
+                             any(n in pts for n in names))
         marks = {n: "interpolated" if f & INTERPOLATED else "occluded" if f & OCCLUDED else "corrected"
                  for n, f in pts.items()}
         self.view.editor.set_marks(marks, _BADGE[status])
@@ -120,6 +121,10 @@ class CorrectController(QObject):
         self._refresh()
         self.message.emit(text)
 
+    @staticmethod
+    def _what(names: list[str]) -> str:
+        return point_label(names[0]) if len(names) == 1 else f"{len(names)} punti"
+
     def _original(self, name: str) -> tuple[float, float]:
         """Dove il modello aveva messo il punto in questo frame (la cache non si modifica mai)."""
         xy = load_cache(self._video)[0][self._index, INDEX[name], :2]
@@ -132,22 +137,26 @@ class CorrectController(QObject):
         if not (np.isfinite(ox) and np.isfinite(oy)):      # il modello non l'aveva trovato
             ox, oy = x, y
         self.corr.move(self._index, name, (x, y), (ox, oy))
-        self._name = name
+        if name not in self._names:
+            self._names = [name]
         self._commit(f"Frame {self._index + 1}: {point_label(name)} spostata.")
 
     def set_occluded(self, on: bool) -> None:
-        name = self._name
-        if self.corr is None or not name:
+        names = self._names
+        if self.corr is None or not names:
             return
-        xy = self.analysis.analysis.proc.points[self._index, INDEX[name], :2]
-        ox, oy = self._original(name)
-        cur = (float(xy[0]), float(xy[1]))
-        self.corr.move(self._index, name, cur, (ox, oy) if np.isfinite(ox) else cur, occluded=on)
-        self._commit(f"{point_label(name)}: {'nascosto (a stima)' if on else 'visibile'}.")
+        with self.corr.batch():
+            for name in names:
+                xy = self.analysis.analysis.proc.points[self._index, INDEX[name], :2]
+                ox, oy = self._original(name)
+                cur = (float(xy[0]), float(xy[1]))
+                if np.all(np.isfinite(cur)):
+                    self.corr.move(self._index, name, cur, (ox, oy) if np.isfinite(ox) else cur, occluded=on)
+        self._commit(f"{self._what(names)}: {'nascosto (a stima)' if on else 'visibile'}.")
 
     def toggle_occluded(self) -> None:
-        if self._name and self.corr is not None:
-            self.set_occluded(not self.corr.is_occluded(self._index, self._name))
+        if self._names and self.corr is not None:
+            self.set_occluded(not all(self.corr.is_occluded(self._index, n) for n in self._names))
 
     def confirm_toggle(self) -> None:
         if self.corr is None:
@@ -157,10 +166,12 @@ class CorrectController(QObject):
         self._commit(f"Frame {self._index + 1} {'confermato' if on else 'non più confermato'}.", points_changed=False)
 
     def restore_point(self) -> None:
-        if self.corr is None or not self._name:
+        if self.corr is None or not self._names:
             return
-        self.corr.restore(self._index, self._name)
-        self._commit(f"{point_label(self._name)}: tornata al modello.")
+        with self.corr.batch():
+            for name in self._names:
+                self.corr.restore(self._index, name)
+        self._commit(f"{self._what(self._names)}: di nuovo come il modello.")
 
     def restore_frame(self) -> None:
         if self.corr is None:
@@ -169,20 +180,26 @@ class CorrectController(QObject):
         self._commit(f"Frame {self._index + 1}: correzioni tolte.")
 
     def interpolate_prev(self) -> None:
-        """Riempie i frame tra l'ultimo frame corretto del punto scelto e il frame corrente."""
-        c, name, i = self.corr, self._name, self._index
-        if c is None or not name:
+        """Riempie i frame tra l'ultimo frame corretto di ogni punto scelto e il frame corrente."""
+        c, i = self.corr, self._index
+        if c is None or not self._names:
             return
-        if c.point(i, name) is None:
-            self.message.emit("Sposta prima il punto in questo frame (anche di poco), poi interpola.")
-            return
-        prev = [f for f in c.frames() if f < i and c.point(f, name) is not None]
-        if not prev:
-            self.message.emit("Nessun frame precedente corretto per questo punto.")
+        todo = []                                        # (punto, frame di partenza)
+        for name in self._names:
+            prev = [f for f in c.frames() if f < i and c.point(f, name) is not None]
+            if c.point(i, name) is not None and prev:
+                todo.append((name, prev[-1]))
+        if not todo:
+            here = any(c.point(i, n) is not None for n in self._names)
+            self.message.emit("Nessun frame precedente corretto per questo punto." if here else
+                              "Sposta prima il punto in questo frame (anche di poco), poi interpola.")
             return
         raw = load_cache(self._video)[0]
-        done = c.interpolate(prev[-1], i, name, raw)
-        self._commit(f"{point_label(name)}: interpolati {len(done)} frame ({prev[-1] + 1}–{i + 1}).")
+        with c.batch():
+            n = sum(len(c.interpolate(first, i, name, raw)) for name, first in todo)
+        missing = len(self._names) - len(todo)
+        self._commit(f"{self._what([t[0] for t in todo])}: {n} posizioni interpolate fino al frame {i + 1}"
+                     + (f"; {missing} senza due estremi, non toccati." if missing else "."))
 
     def mark(self, which: str) -> None:
         """Segna il frame corrente come estremo A o B dell'intervallo."""
@@ -229,12 +246,12 @@ class CorrectController(QObject):
         self.panel.set_ends(None if a is None else a + 1, None if b is None else b + 1)
 
     def fill_from(self, which: str) -> None:
-        """Tutti i frame tra A e B (compresi) avranno il punto scelto dov'è nel frame `which`."""
-        c, name = self.corr, self._name
+        """Tutti i frame tra A e B (compresi) avranno i punti scelti dove sono nel frame `which`."""
+        c = self.corr
         if c is None:
             return
-        if not name:
-            self.message.emit("Scegli prima il punto: clicca sul video.")
+        if not self._names:
+            self.message.emit("Scegli prima i punti: clic, Ctrl+clic o riquadro sul video.")
             return
         a, b = self._ends.get("A"), self._ends.get("B")
         if a is None or b is None:
@@ -242,14 +259,19 @@ class CorrectController(QObject):
             return
         src = a if which == "A" else b
         first, last = min(a, b), max(a, b)
-        xy = self.analysis.analysis.proc.points[src, INDEX[name], :2]
-        if not np.all(np.isfinite(xy)):
-            self.message.emit("In quel frame il punto non è stato trovato: spostalo prima a mano.")
+        points = self.analysis.analysis.proc.points[src]
+        found = {n: (float(points[INDEX[n], 0]), float(points[INDEX[n], 1])) for n in self._names}
+        found = {n: xy for n, xy in found.items() if np.all(np.isfinite(xy))}
+        if not found:
+            self.message.emit("In quel frame i punti scelti non sono stati trovati: spostali prima a mano.")
             return
         raw = load_cache(self._video)[0]
-        done = c.hold(first, last, name, (float(xy[0]), float(xy[1])), raw,
-                      occluded=c.is_occluded(src, name), keep=src)
-        self._commit(f"{point_label(name)}: come nel frame {src + 1}, per i frame {first + 1}–{last + 1}.")
+        with c.batch():
+            for name, xy in found.items():
+                c.hold(first, last, name, xy, raw, occluded=c.is_occluded(src, name), keep=src)
+        missing = len(self._names) - len(found)
+        self._commit(f"{self._what(list(found))}: come nel frame {src + 1}, per i frame {first + 1}–{last + 1}"
+                     + (f"; {missing} non trovati in quel frame." if missing else "."))
 
     def goto_neighbor(self, direction: int) -> None:
         """Salta al frame rivisto (con correzioni o conferma) precedente (-1) o successivo (+1)."""

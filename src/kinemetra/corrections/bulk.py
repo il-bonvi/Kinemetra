@@ -1,5 +1,5 @@
 """Modifiche su più frame insieme (un solo annulla): interpolazione, stesso punto su un intervallo,
-conferma in blocco. Mixin di `Corrections`: usa il suo archivio (`_frames`, `_copy`, `_set`, `_group`)."""
+conferma in blocco. Mixin di `Corrections`: usa il suo archivio (`_frames`, `_copy`, `_set`, `_new_group`)."""
 
 from __future__ import annotations
 
@@ -11,7 +11,6 @@ from kinemetra.pose.skeleton import INDEX
 
 class BulkMixin:
     _frames: dict
-    _group: int
 
     def interpolate(self, first: int, last: int, name: str, originals: np.ndarray) -> list[int]:
         """Riempie i frame tra due frame già corretti con una retta (un solo annulla).
@@ -26,7 +25,7 @@ class BulkMixin:
         if a is None or b is None:
             raise ValueError("Servono due frame già corretti per questo punto.")
         flag = INTERPOLATED | (OCCLUDED if a[4] & b[4] & OCCLUDED else 0)
-        self._group += 1
+        self._new_group()
         done = []
         for f in range(first + 1, last):
             cur = self._frames.get(f, {}).get("points", {}).get(name)
@@ -52,7 +51,7 @@ class BulkMixin:
         x, y = float(xy[0]), float(xy[1])
         if first > last or not (np.isfinite(x) and np.isfinite(y)):
             raise ValueError("Intervallo o posizione non validi.")
-        self._group += 1
+        self._new_group()
         done = []
         for f in range(first, last + 1):
             if f == keep:
@@ -72,7 +71,7 @@ class BulkMixin:
     def confirm_range(self, frames: range | list[int]) -> list[int]:
         """Conferma tanti frame insieme (un solo annulla). Un frame senza correzioni confermato
         vuol dire «i punti del modello vanno bene». Restituisce i frame cambiati."""
-        self._group += 1
+        self._new_group()
         done = []
         for f in frames:
             if f < 0:

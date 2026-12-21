@@ -193,6 +193,10 @@ class LibraryView(QWidget):
         self.stack.setCurrentWidget(self.grid if shown else self.no_match if self._entries else self.empty)
 
     # --- atleti ------------------------------------------------------------------------
+    def selected_athlete(self) -> str | None:
+        """Atleta scelto nella colonna (None = Tutti)."""
+        return self._athlete
+
     def _athlete_changed(self, cur: QListWidgetItem | None, _prev) -> None:
         if self._filling or cur is None:
             return

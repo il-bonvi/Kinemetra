@@ -1,5 +1,6 @@
 """Modifica dei punti sul video: si trascina un punto dello scheletro e, al rilascio, si emette la
-nuova posizione (in pixel del video). Disegna anche i segni dei punti corretti e lo stato del frame."""
+nuova posizione (in pixel del video). Scelta di più punti con Ctrl+clic o con un riquadro trascinato.
+Disegna anche i segni dei punti corretti e lo stato del frame."""
 
 from __future__ import annotations
 
@@ -9,7 +10,7 @@ from PySide6.QtCore import QObject, QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPen
 
 from kinemetra.pose.skeleton import INDEX, MEASURED
-from kinemetra.ui.hit_test import hit
+from kinemetra.ui.hit_test import hit, points_inside
 
 TOL = 14.0                       # distanza (pixel dello schermo) entro cui si afferra un punto
 RING = {"corrected": (QColor(255, 170, 40), 9.0, Qt.PenStyle.SolidLine),      # spostato a mano
@@ -19,28 +20,29 @@ RING = {"corrected": (QColor(255, 170, 40), 9.0, Qt.PenStyle.SolidLine),      # 
 
 class PointEditor(QObject):
     moved = Signal(str, float, float)   # nome del punto, x, y (pixel del video), al rilascio
-    selected = Signal(str)              # punto scelto con il clic ("" = nessuno)
+    selected = Signal(list)             # punti scelti ([] = nessuno)
 
     def __init__(self, view) -> None:
         super().__init__(view)
         self.view = view
         self.enabled = False
-        self.name = ""                                   # punto scelto
+        self.names: list[str] = []                       # punti scelti
         self.marks: dict[str, str] = {}                  # punto -> "corrected" | "occluded" | "interpolated"
         self.badge: tuple[str, QColor] | None = None     # scritta e colore dello stato del frame
         self._drag: tuple[str, int, QPointF] | None = None   # (nome, indice, posizione di partenza)
         self._moved = False
+        self._band: tuple[QPointF, QPointF] | None = None  # riquadro di scelta (schermo)
 
     # --- stato -------------------------------------------------------------------------
     def set_enabled(self, on: bool) -> None:
         self.enabled = on
-        self._drag = None
+        self._drag = self._band = None
         if not self.view.picking:
             self.view.setCursor(Qt.CursorShape.CrossCursor if on else Qt.CursorShape.ArrowCursor)
         self.view.update()
 
-    def set_selected(self, name: str) -> None:
-        self.name = name
+    def set_selected(self, names: list[str]) -> None:
+        self.names = list(names)
         self.view.update()
 
     def set_marks(self, marks: dict[str, str], badge: tuple[str, QColor] | None) -> None:
@@ -54,44 +56,75 @@ class PointEditor(QObject):
         y = (pos.y() - r.top()) / r.height() * self.view._h
         return min(max(x, 0.0), self.view._w), min(max(y, 0.0), self.view._h)
 
+    def _screen(self):
+        """Funzione pixel del video -> pixel dello schermo."""
+        r = self.view._rects()[1]
+
+        def to_screen(x: float, y: float) -> tuple[float, float]:
+            q = self.view._to_widget(x, y, r)
+            return q.x(), q.y()
+        return to_screen
+
+    def _select(self, names: list[str]) -> None:
+        if names != self.names:
+            self.names = names
+            self.selected.emit(list(names))
+
     def press(self, e) -> bool:
         if not (self.enabled and not self.view.picking and e.button() == Qt.MouseButton.LeftButton
                 and self.view._skeleton is not None):
             return False
         v = self.view
         xy, bad = v._skeleton
-        r = v._rects()[1]
-        found = hit(xy, bad, lambda x, y: (lambda q: (q.x(), q.y()))(v._to_widget(x, y, r)),
-                    v.style, (e.position().x(), e.position().y()), tol=TOL)
+        ctrl = bool(e.modifiers() & Qt.KeyboardModifier.ControlModifier)
+        found = hit(xy, bad, self._screen(), v.style, (e.position().x(), e.position().y()), tol=TOL)
         if found and found[0] == "point" and found[1] in MEASURED:
-            self.name = found[1]
-            self._drag, self._moved = (self.name, INDEX[self.name], e.position()), False
-            v._skeleton = (xy.copy(), bad)               # si trascina una copia: l'analisi non cambia
+            name = found[1]
+            if ctrl:                                     # aggiunge o toglie, senza trascinare
+                self._select([n for n in self.names if n != name] if name in self.names
+                             else self.names + [name])
+            else:
+                if name not in self.names:
+                    self._select([name])                 # se era già scelto, la scelta resta
+                self._drag, self._moved = (name, INDEX[name], e.position()), False
+                v._skeleton = (xy.copy(), bad)           # si trascina una copia: l'analisi non cambia
         else:
-            self.name = ""
-        self.selected.emit(self.name)
+            if not ctrl:
+                self._select([])
+            self._band, self._moved = (e.position(), e.position()), False
         v.update()
         return True
 
     def move(self, e) -> bool:
-        if self._drag is None:
+        if self._drag is None and self._band is None:
             return False
-        name, i, start = self._drag
+        start = self._band[0] if self._drag is None else self._drag[2]
         if math.hypot(e.position().x() - start.x(), e.position().y() - start.y()) > 1.5:
             self._moved = True
-        if self._moved:
-            self.view._skeleton[0][i] = self._to_video(e.position())
-            self.view.update()
+        if self._band is not None:
+            self._band = (start, e.position())
+        elif self._moved:
+            self.view._skeleton[0][self._drag[1]] = self._to_video(e.position())
+        self.view.update()
         return True
 
     def release(self, e) -> bool:
-        if self._drag is None or e.button() != Qt.MouseButton.LeftButton:
+        if (self._drag is None and self._band is None) or e.button() != Qt.MouseButton.LeftButton:
             return False
-        name, i, _start = self._drag
-        self._drag = None
-        if self._moved:
-            x, y = (float(v) for v in self.view._skeleton[0][i])
-            self.moved.emit(name, x, y)
+        if self._band is not None:
+            (a, b), self._band = self._band, None
+            if self._moved and self.view._skeleton is not None:
+                inside = points_inside(*self.view._skeleton, self._screen(), self.view.style,
+                                       (a.x(), a.y(), b.x(), b.y()))
+                self._select(self.names + [n for n in inside if n in MEASURED and n not in self.names])
+        else:
+            name, i, _start = self._drag
+            self._drag = None
+            if self._moved:
+                x, y = (float(v) for v in self.view._skeleton[0][i])
+                self.moved.emit(name, x, y)
+            else:
+                self._select([name])                     # clic semplice: resta solo questo
         self.view.update()
         return True
 
@@ -103,8 +136,12 @@ class PointEditor(QObject):
         for name, kind in self.marks.items():
             color, radius, style = RING[kind]
             self._ring(p, to_widget(*xy[INDEX[name]]), radius, color, style)
-        if self.name:
-            self._ring(p, to_widget(*xy[INDEX[self.name]]), 13.0, QColor(255, 255, 255), Qt.PenStyle.SolidLine)
+        for name in self.names:
+            self._ring(p, to_widget(*xy[INDEX[name]]), 13.0, QColor(255, 255, 255), Qt.PenStyle.SolidLine)
+        if self._band is not None and self._moved:
+            p.setPen(QPen(QColor(255, 255, 255), 1, Qt.PenStyle.DashLine))
+            p.setBrush(QColor(255, 255, 255, 30))
+            p.drawRect(QRectF(*self._band).normalized())
         if self.badge is not None:
             text, color = self.badge
             p.setClipping(False)

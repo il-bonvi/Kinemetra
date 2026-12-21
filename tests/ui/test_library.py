@@ -294,3 +294,12 @@ def test_settings_button_and_library_shortcut_stay_in_library(tmp_path):
     lib.settings_btn.click()
     assert got == [1]
 
+
+
+def test_import_uses_athlete_selected_in_library(tmp_path):
+    cat = _cat(tmp_path)
+    QSettings("Kinemetra", "Kinemetra").setValue("import_athlete", "Anna")
+    bar = ImportBar()
+    for chosen, shown in (("Mario", "Mario"), (None, "Anna"), (UNCATEGORIZED, UNCATEGORIZED)):
+        bar.begin(cat, [_video(tmp_path, "a.mp4")], athlete=chosen)
+        assert bar.rows[0].athlete.value() == shown

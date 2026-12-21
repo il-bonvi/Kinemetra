@@ -91,7 +91,7 @@ def test_occluded_and_interpolate_and_undo(win, clip):  # noqa: F811
     win.view.editor.moved.emit("l_ankle", 70.0, 98.0)
     cr.on_frame(10)
     win.view.editor.moved.emit("l_ankle", 76.0, 106.0)
-    win.view.editor.selected.emit("l_ankle")
+    win.view.editor.selected.emit(["l_ankle"])
     cr.set_occluded(True)
     assert cr.corr.is_occluded(10, "l_ankle") and win.view.editor.marks == {"l_ankle": "occluded"}
     assert cr.corr.point(10, "l_ankle") == pytest.approx((76.0, 106.0), abs=0.01)   # il punto non si sposta
@@ -112,7 +112,7 @@ def test_interpolate_needs_correction_in_this_frame(win, clip):  # noqa: F811
     cr.on_frame(4)
     win.view.editor.moved.emit("l_ankle", 70.0, 98.0)
     cr.on_frame(10)
-    win.view.editor.selected.emit("l_ankle")
+    win.view.editor.selected.emit(["l_ankle"])
     msgs = []
     cr.message.connect(msgs.append)
     cr.interpolate_prev()                                               # frame 10 non corretto: avvisa
@@ -185,3 +185,21 @@ def test_timeline_reset_clears_review_marks():
     assert not t.grab().isNull()
     t.set_length(50)                                                   # altro video
     assert t._confirmed == [] and t._pending == []
+
+
+@needs_ffmpeg
+def test_fill_interval_many_points_single_undo(win, clip):  # noqa: F811
+    cr = _analyzed(win, clip)
+    names = ["l_ankle", "l_heel", "l_toe"]
+    cr.on_frame(10)
+    for k, name in enumerate(names):
+        win.view.editor.moved.emit(name, 70.0 + k, 100.0 + k)
+    cr.mark("B")
+    cr.on_frame(4)
+    cr.mark("A")
+    win.view.editor.selected.emit(names)
+    cr.fill_from("B")
+    for k, name in enumerate(names):
+        assert all(cr.corr.point(f, name) == pytest.approx((70.0 + k, 100.0 + k), abs=0.01) for f in range(4, 11))
+    cr.undo()                                                   # un solo annulla per i tre punti
+    assert all(cr.corr.point(7, n) is None and cr.corr.point(10, n) is not None for n in names)

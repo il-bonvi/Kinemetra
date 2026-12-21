@@ -78,7 +78,8 @@ def edit(win, entries: list[LiftEntry]) -> None:
 
 
 def _show_bar(win, cat: Catalog, paths: list[str], then) -> None:
-    win.import_bar.begin(cat, paths, then)
+    in_library = getattr(win, "stack", None) is not None and win.stack.currentWidget() is win.library
+    win.import_bar.begin(cat, paths, then, athlete=win.library.selected_athlete() if in_library else None)
     win.raise_()                               # può arrivare dalla finestra del confronto
     win.statusBar().showMessage("Scegli atleta e alzata, o lascia «Uncategorized», poi «Importa».")
 

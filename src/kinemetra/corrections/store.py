@@ -16,6 +16,8 @@ Le interpolazioni non contano nelle variazioni rispetto al modello.
 from __future__ import annotations
 
 import copy
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 
 import numpy as np
@@ -56,6 +58,7 @@ class Corrections(BulkMixin):
         self._undo: list[_Edit] = []
         self._redo: list[_Edit] = []
         self._group = 0
+        self._batch = False
 
     # --- lettura -----------------------------------------------------------------------
     def status(self, frame: int) -> str:
@@ -123,6 +126,20 @@ class Corrections(BulkMixin):
             self._set(frame, new)
 
     # --- annulla / ripeti --------------------------------------------------------------
+    @contextmanager
+    def batch(self) -> Iterator[None]:
+        """Le modifiche fatte qui dentro si annullano con un solo «Annulla»."""
+        self._new_group()
+        self._batch = True
+        try:
+            yield
+        finally:
+            self._batch = False
+
+    def _new_group(self) -> None:
+        if not self._batch:
+            self._group += 1
+
     def can_undo(self) -> bool:
         return bool(self._undo)
 
@@ -216,7 +233,7 @@ class Corrections(BulkMixin):
         if rec is not None and not rec["points"] and not rec["reviewed"]:
             rec = None
         if not keep_group:
-            self._group += 1
+            self._new_group()
         self._undo.append(_Edit(frame, copy.deepcopy(self._frames.get(frame)), copy.deepcopy(rec),
                                 self._group))
         self._redo.clear()

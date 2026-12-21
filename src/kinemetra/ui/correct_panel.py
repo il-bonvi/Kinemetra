@@ -44,7 +44,7 @@ class CorrectPanel(QWidget):
         self.edit = QCheckBox("Modifica i punti sul video  [E]")
         self.edit.toggled.connect(self.edit_toggled)
         lay.addWidget(self.edit)
-        hint = QLabel("Trascina un punto per correggerlo. Rotella: zoom · tasto centrale o destro: "
+        hint = QLabel("Trascina un punto per correggerlo. Più punti: Ctrl+clic, o trascina un riquadro. Rotella: zoom · tasto centrale o destro: "
                       "sposta il video. «Mostra i punti» (scheda Aspetto) deve essere attivo.")
         hint.setWordWrap(True)
         lay.addWidget(hint)
@@ -64,7 +64,7 @@ class CorrectPanel(QWidget):
         fl.addLayout(row)
         lay.addWidget(frame)
 
-        point = Section("Punto scelto")
+        point = Section("Punti scelti")
         pl = point.body_layout
         self.point = QLabel("Nessuno: clicca un punto sul video.")
         self.point.setWordWrap(True)
@@ -85,21 +85,21 @@ class CorrectPanel(QWidget):
         pl.addLayout(row2)
         lay.addWidget(point)
 
-        span = Section("Stesso punto su un intervallo (A–B)", opened=False)
+        span = Section("Stessi punti su un intervallo (A–B)", opened=False)
         sl = span.body_layout
         self.ends = QLabel("")
         self.ends.setWordWrap(True)
         sl.addWidget(self.ends)
-        how = QLabel("1. Clicca il punto sul video.\n2. Su un frame premi Segna A, su un altro Segna B.\n"
-                     "3. Scegli se il punto resta come in A o come in B.")
+        how = QLabel("1. Scegli uno o più punti sul video.\n2. Su un frame premi Segna A, su un altro Segna B.\n"
+                     "3. Scegli se restano come in A o come in B.")
         how.setWordWrap(True)
         sl.addWidget(how)
         self.mark_a = self._pair("Segna A  [A]", "A", self.mark_requested, "Il frame corrente è un estremo")
         self.mark_b = self._pair("Segna B  [B]", "B", self.mark_requested, "Il frame corrente è l'altro estremo")
         self.fill_a = self._pair("Tutti come in A  [Maiusc+A]", "A", self.fill_requested,
-                                 "Tutti i frame da A a B avranno il punto dov'è in A")
+                                 "Tutti i frame da A a B avranno i punti scelti dove sono in A")
         self.fill_b = self._pair("Tutti come in B  [Maiusc+B]", "B", self.fill_requested,
-                                 "Tutti i frame da A a B avranno il punto dov'è in B")
+                                 "Tutti i frame da A a B avranno i punti scelti dove sono in B")
         self.confirm_ab = self._button("Conferma tutti i frame da A a B", self.confirm_range_requested,
                                        "Segna come rivisti tutti i frame dell'intervallo, anche dove non hai "
                                        "corretto nulla (i punti del modello vanno bene)")
@@ -192,15 +192,20 @@ class CorrectPanel(QWidget):
         self.confirm.setText("Togli conferma  [C]" if confirmed else "Conferma frame  [C]")
         self.restore_frame.setEnabled(status != "auto")
 
-    def set_point(self, label: str | None, occluded: bool = False, corrected: bool = False) -> None:
-        self.point.setText(label[0].upper() + label[1:] + (" — corretto." if corrected else " — del modello.")
-                           if label else "Nessuno: clicca un punto sul video.")
+    def set_point(self, labels: list[str], occluded: bool = False, corrected: bool = False) -> None:
+        if not labels:
+            text = "Nessuno: clicca un punto sul video."
+        elif len(labels) == 1:
+            text = labels[0][0].upper() + labels[0][1:] + (" — corretto." if corrected else " — del modello.")
+        else:
+            text = f"{len(labels)} punti: {', '.join(labels)}."
+        self.point.setText(text)
         self.occluded.blockSignals(True)
         self.occluded.setChecked(occluded)
         self.occluded.blockSignals(False)
-        self.occluded.setEnabled(label is not None)
-        self.restore_point.setEnabled(label is not None and corrected)
-        self.interpolate.setEnabled(label is not None and corrected)
+        self.occluded.setEnabled(bool(labels))
+        self.restore_point.setEnabled(corrected)
+        self.interpolate.setEnabled(corrected)
 
     def set_history(self, can_undo: bool, can_redo: bool) -> None:
         self.undo.setEnabled(can_undo)

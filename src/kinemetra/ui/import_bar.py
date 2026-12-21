@@ -96,12 +96,16 @@ class ImportBar(QFrame):
         self.hide()
 
     # --- apertura ----------------------------------------------------------------------
-    def begin(self, catalog: Catalog, paths: list[str], then: Callable[[str], None] | None = None) -> None:
-        """Importa `paths`; con `then`, a importazione riuscita di un solo video lo restituisce (per aprirlo)."""
+    def begin(self, catalog: Catalog, paths: list[str], then: Callable[[str], None] | None = None,
+              *, athlete: str | None = None) -> None:
+        """Importa `paths`; con `then`, a importazione riuscita di un solo video lo restituisce (per aprirlo).
+
+        `athlete`: quello scelto in Libreria; None = l'ultimo con cui hai importato."""
         self._open(catalog, [ImportRow(catalog, source=p) for p in paths], edit=False, then=then)
         cfg = _cfg()
+        who = str(cfg.value(_KEY_ATHLETE, "")) if athlete is None else athlete
         for r in self.rows:
-            r.athlete.set_value(str(cfg.value(_KEY_ATHLETE, "")))
+            r.athlete.set_value(who)
             r.lift.set_value(str(cfg.value(_KEY_LIFT, "")))
         self._sync_header_from_first()
         n = len(paths)
