@@ -10,6 +10,7 @@ import numpy as np
 from PySide6.QtCore import QObject, Signal
 
 from kinemetra import workflow as wf
+from kinemetra.analysis_run import run_track_and_pose
 from kinemetra.angles import load_preset
 from kinemetra.device import label as device_label
 from kinemetra.ingest.probe import VideoInfo
@@ -136,16 +137,14 @@ class AnalysisController(QObject):
             self.message.emit(f"Analisi ({self.panel.model.currentText()}) su {device_label()}.")
 
         def job(report):
-            n, base = info.n_frames, 0.0
-            if click is not None:
-                wf.run_tracking(video, click, start, n_frames=n, detector=self.detector,
-                                progress=lambda i: i % 10 == 0 and report(
-                                    f"Tracking {i + 1}/{n}…", 0.5 * (i + 1) / n))
-                base = 0.5
-            if redo:
+            n = info.n_frames
+            if click is not None:              # scelta (o ripresa) dell'atleta: tracking e posa in un solo passaggio
+                run_track_and_pose(video, info, click, start, mode=mode, detector=self.detector,
+                                   backend=self.backend, progress=lambda i: i % 10 == 0 and report(
+                                       f"Analisi {i + 1}/{n}…", (i + 1) / n))
+            elif redo:                         # solo un modello diverso: nuova posa sui riquadri già salvati
                 wf.run_pose(video, info, mode=mode, backend=self.backend,
-                            progress=lambda i: i % 10 == 0 and report(
-                                f"Posa {i + 1}/{n}…", base + (1 - base) * (i + 1) / n))
+                            progress=lambda i: i % 10 == 0 and report(f"Posa {i + 1}/{n}…", (i + 1) / n))
             return wf.load_analysis(video, size, cutoff_hz=cutoff, filter_on=filt)
 
         def done(analysis):

@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from PySide6.QtCore import QSettings
-from PySide6.QtWidgets import QFileDialog, QMainWindow, QProgressBar, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QFileDialog, QLabel, QMainWindow, QProgressBar, QVBoxLayout, QWidget
 
 from kinemetra.ingest import ingest, trim
 from kinemetra.ui import appearance_link as link
@@ -27,6 +27,7 @@ from kinemetra.ui.import_bar import ImportBar
 from kinemetra.ui.jobs import JobMixin
 from kinemetra.ui.library_view import LibraryView
 from kinemetra.ui import menus
+from kinemetra.ui.kit import Button
 from kinemetra.ui.menus import build_menus
 from kinemetra.ui.player import PlayerController
 from kinemetra.ui.scroll import scrollable
@@ -90,7 +91,15 @@ class MainWindow(JobMixin, QMainWindow):
         self.busy.setRange(0, 0)
         self.busy.setMaximumWidth(180)
         self.busy.hide()
+        self.eta_label = QLabel()
+        self.eta_label.setObjectName("Muted")
+        self.eta_label.hide()
+        self.statusBar().addPermanentWidget(self.eta_label)
         self.statusBar().addPermanentWidget(self.busy)
+        self.stop_btn = Button("Interrompi", "secondary", tip="Interrompe l'operazione in corso")
+        self.stop_btn.hide()
+        self.stop_btn.clicked.connect(lambda _c=False: self.ask_stop())
+        self.statusBar().addPermanentWidget(self.stop_btn)
         self.analysis = AnalysisController(self.view, self.graph, self.analysis_panel, self._run, self)
         self.analysis.message.connect(self.statusBar().showMessage)
         self.analysis.seek_requested.connect(lambda i: (self.player.pause(), self.player.seek(i)))

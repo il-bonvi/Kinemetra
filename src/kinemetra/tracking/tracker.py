@@ -58,7 +58,8 @@ def _match(pred: np.ndarray, dets: np.ndarray, lost: int, min_iou: float) -> int
 def track_athlete(frames: Iterable[np.ndarray], detector: PersonDetector,
                   click: tuple[float, float], start: int = 0, *, min_iou: float = 0.2,
                   max_lost: int = 30, n_frames: int | None = None,
-                  progress: Callable[[int], None] | None = None) -> Track:
+                  progress: Callable[[int], None] | None = None,
+                  on_frame: Callable[[int, np.ndarray, int, np.ndarray], None] | None = None) -> Track:
     """Segue l'atleta cliccato a `start` per tutti i frame successivi.
 
     Ogni frame viene rilevato; l'associazione usa il riquadro predetto con la velocita'
@@ -67,6 +68,8 @@ def track_athlete(frames: Iterable[np.ndarray], detector: PersonDetector,
     (NaN): il tracker non cerca piu' nessuno (nemmeno altre persone) e l'atleta si
     riprende con un nuovo click, unendo i tratti con `merge_tracks`. Con `n_frames` il
     ciclo si ferma alla perdita (niente lettura dei frame restanti) e il resto e' NaN.
+    `on_frame(i, riquadro, stato, frame)` e' chiamata appena il frame e' deciso: serve a stimare la posa
+    nello stesso passaggio sul video.
     """
     boxes: list[np.ndarray] = []
     status: list[int] = []
@@ -109,6 +112,8 @@ def track_athlete(frames: Iterable[np.ndarray], detector: PersonDetector,
                 else:
                     boxes.append(nan)
                     status.append(NOT_TRACKED)
+        if on_frame and status[-1] != NOT_TRACKED:
+            on_frame(i, boxes[-1], status[-1], frame)
         if progress:
             progress(i)
     if last is None:
