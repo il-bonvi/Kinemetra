@@ -40,14 +40,21 @@ def test_segna_salta_ripeti_elimina_e_ricarica(clip):
     assert "Rep 2 di 2" in bar.title.text()
     w.reps.step(-1)
     assert w.player.index == 5 and w.reps.current == 0 and bar.chips[0].isChecked()
+    assert not w.player.playing
     w.reps.toggle_loop()
-    assert w.player.loop == (5, 20)
+    assert w.player.loop == (5, 20) and w.player.playing   # con una rep scelta parte
+    w.player.pause()
     bar.chips[1].click()
     assert w.player.index == 30 and w.player.loop == (30, 45)
     w.player.seek(25)                                   # fuori da ogni rep: nessun ciclo
     assert w.reps.current is None and w.player.loop is None and "fuori rep" in bar.title.text()
     w.toggle_loop()                                     # L spegne il ciclo della rep
     assert not w.reps.looping
+    w.player.pause()
+    w.player.seek(25)
+    w.reps.toggle_loop()                                # fuori rep: non parte
+    assert not w.player.playing
+    w.reps.toggle_loop()
     w.reps.go(0)
     w.reps.remove()
     assert len(w.reps.reps) == 1 and (w.mark_in, w.mark_out) == (5, 20)
@@ -72,12 +79,6 @@ def test_modifica_bordi_grafico_e_segni_alla_riapertura(clip):
     _mark(w, 5, 20)
     _mark(w, 30, 45)
     assert len(w.graph._rep_items) == 6
-    w.player.seek(25)
-    w.reps.edge_here("end")                             # fuori rep: la fine va alla precedente
-    assert w.reps.reps[0].end == 25
-    w.player.seek(27)
-    w.reps.edge_here("start")                           # e l'inizio alla successiva
-    assert w.reps.reps[1].start == 27
     tl = w.timeline
     y = int(tl._track().center().y())
     QTest.mousePress(tl, Qt.MouseButton.LeftButton, pos=QPoint(int(tl._x(46)), y))

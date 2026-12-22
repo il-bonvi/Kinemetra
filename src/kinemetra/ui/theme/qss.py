@@ -130,6 +130,9 @@ QFrame#Band { background: $bg; border-top: 1px solid $linea; }
 QFrame#SidePanel { background: $bg; border-left: 1px solid $linea; }
 QFrame#ImportBar { background: $superficie; border-top: 1px solid $linea_forte; }
 QFrame#Banner { background: $superficie; border: 1px solid $linea; border-radius: ${r_m}px; }
+QPushButton#CompareHero { min-height: 52px; font-size: 16px; font-weight: 600; border: 1px solid $accento;
+    background: $sel; text-align: left; padding-left: 18px; }
+QPushButton#CompareHero:hover { background: $hover; }
 QLabel#Muted { color: $testo_2; font-size: ${fs_s}px; }
 QLabel#Tag { color: $accento; font-size: ${fs_s}px; font-weight: 600; padding: 0 2px; }
 QLabel#GroupHead { color: $testo; font-size: ${fs_l}px; font-weight: 600; }

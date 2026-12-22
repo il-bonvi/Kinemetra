@@ -20,6 +20,8 @@ from kinemetra.ui.correct_controller import CorrectController
 from kinemetra.ui.correct_panel import CorrectPanel
 from kinemetra.ui.command_palette import CommandPalette
 from kinemetra.ui.video_overlays import ContextBar, Hud
+from kinemetra.ui.duel_room import DuelRoom
+from kinemetra.ui.duel_slot import Choice
 from kinemetra.ui.editor_view import EditorView
 from kinemetra.ui.fade_stack import FadeStack
 from kinemetra.ui.graph import AngleGraph
@@ -79,9 +81,12 @@ class MainWindow(JobMixin, QMainWindow):
         self.side = self.editor.side
         self.editor.topbar.export_btn.clicked.connect(lambda _c=False: self.export_annotated())
         self.library, self.import_bar = LibraryView(), ImportBar()
-        self.stack = FadeStack()                      # le due stanze: Libreria ⇄ Editor
+        self.duel = DuelRoom(self.analysis_panel.params, lambda t: self.statusBar().showMessage(t))
+        self.stack = FadeStack()                      # le stanze: Libreria, Editor, Confronto
         self.stack.addWidget(self.library)
         self.stack.addWidget(self.editor)
+        self.stack.addWidget(self.duel)
+        self.library.compare_requested.connect(self.show_duel)
         self.stack.setCurrentWidget(self.editor)
         self.editor_room = self.editor
         central = QWidget()
@@ -181,11 +186,13 @@ class MainWindow(JobMixin, QMainWindow):
 
     def show_library(self) -> None:
         self.player.pause()
+        self.duel.leave()
         self.library.refresh()
         menus.apply_room(self, True)
         self.stack.fade_to(self.library)
 
     def show_editor(self) -> None:
+        self.duel.leave()
         menus.apply_room(self, False)
         self.stack.fade_to(self.editor_room)
 
@@ -196,8 +203,19 @@ class MainWindow(JobMixin, QMainWindow):
 
     def back_to_video(self) -> None:
         """Dalla Libreria all'editor, se c'è un video aperto; altrimenti non fa niente."""
-        if self.working and self.stack.currentWidget() is self.library:
+        if self.working and self.stack.currentWidget() is not self.editor_room:
             self.show_editor()
+
+    def show_duel(self) -> None:
+        """Stanza Confronto. Se si parte da un video analizzato, e' gia' scelto come A (con la sua rep)."""
+        from_editor = self.stack.currentWidget() is self.editor_room and self.working is not None
+        self.player.pause()
+        menus.apply_room(self, True)
+        self.stack.fade_to(self.duel)
+        self.duel.enter(menus.duel_choices(self, Choice))
+        if from_editor and self.analysis.result is not None:
+            rep = self.reps.current if self.reps.current is not None else 0
+            self.duel.load(self.duel.slots[0], str(self.working), rep)
 
     def toggle_fullscreen(self) -> None:
         self.showNormal() if self.isFullScreen() else self.showFullScreen()
@@ -462,4 +480,5 @@ class MainWindow(JobMixin, QMainWindow):
             self.statusBar().showMessage("Attendi la fine dell'operazione in corso.")
             return
         self.player.close()
+        self.duel.close_videos()
         super().closeEvent(event)

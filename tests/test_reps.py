@@ -46,10 +46,3 @@ def test_sposta_i_bordi_fermandosi_alle_vicine():
     assert r.move(0, "end", 90, 100) == 20           # ne' nella successiva
     assert r.move(0, "start", 50, 100) == 19
     assert r.move(1, "end", 500, 100) == 99
-    r = RepList()
-    r.add(10, 20)
-    r.add(20, 24)
-    r.add(30, 40)
-    assert r.target(27, "start") == 2 and r.target(27, "end") == 1     # fuori rep: le vicine
-    assert r.target(20, "start") == 1 and r.target(20, "end") == 0     # frame condiviso
-    assert r.target(5, "end") is None and r.target(99, "start") is None

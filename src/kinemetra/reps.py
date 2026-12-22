@@ -62,13 +62,6 @@ class RepList:
             self._items[i] = Rep(r.start, frame)
         return frame
 
-    def target(self, frame: int, edge: str) -> int | None:
-        """La rep a cui si applica «inizio qui» / «fine qui»: quella in cui si e', altrimenti
-        la successiva (per l'inizio) o la precedente (per la fine)."""
-        if edge == "start":
-            return next((i for i, r in enumerate(self._items) if r.end > frame), None)
-        return next((i for i in range(len(self._items) - 1, -1, -1) if self._items[i].start < frame), None)
-
     def remove(self, i: int) -> Rep:
         return self._items.pop(i)
 

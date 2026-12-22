@@ -4,7 +4,7 @@ Radice: `STATO.md`, `README.md`, `pyproject.toml` (entry point `kinemetra`), `.g
 
 ## `src/kinemetra/`
 - `cli.py` parser e dispatch · `cli_commands.py` probe, ingest, track, pose, process, ui · `cli_angles.py` angles · `cli_analyze.py` analyze
-- `workflow.py` flusso senza UI (`Analysis`, `summarize`, CSV) · `analysis_run.py` tracking e posa in un solo passaggio · `compare.py` confronto, senza UI · `reps.py` ripetizioni e `<video>.reps.json`, senza UI · `device.py` GPU/CPU dei modelli
+- `workflow.py` flusso senza UI (`Analysis`, `summarize`, CSV) · `analysis_run.py` tracking e posa in un solo passaggio · `compare.py` confronto, senza UI · `superpose.py` scheletri di due alzate nello stesso tempo e spazio, senza UI · `reps.py` ripetizioni e `<video>.reps.json`, senza UI · `device.py` GPU/CPU dei modelli
 - `ingest/`: `probe.py` metadati, rotazione, VFR · `convert.py` ingest H.264 CFR · `trim.py` clip esatti · `ffmpeg.py` ricerca ffmpeg · `frames.py` lettura frame
 - `tracking/`: `tracker.py` `track_athlete` · `detector.py` YOLOX persone · `boxes.py` scelta col clic · `debug.py` video di controllo
 - `pose/`: `base.py` `PoseBackend` · `rtmpose.py` backend rtmlib Halpe26 · `run.py` `estimate_video` · `skeleton.py` scheletro 19 punti · `debug.py` video di controllo · `mediapipe.py` segnaposto
@@ -24,14 +24,15 @@ Radice: `STATO.md`, `README.md`, `pyproject.toml` (entry point `kinemetra`), `.g
 - Ripetizioni: `rep_bar.py` barra sopra la timeline · `rep_controller.py` segna, salta, ripeti, salva
 - Analisi: `analysis_panel.py` scheda · `analysis_controller.py` flusso · `graph.py` grafico angoli · `angle_overlay.py` archi sul video · `angles_box.py` gruppo Angoli
 - Bilanciere: `bar_panel.py` scheda · `bar_controller.py` flusso · `bar_graph.py` grafico h, v
-- Confronto: `compare_window.py` finestra · `lift_pane.py` pannello alzata · `compare_plot.py` · `compare_table.py`
+- Stanza Confronto: `duel_room.py` schermata · `duel_slot.py` lato A/B (scelta video, rep) · `duel_canvas.py` scheletri sovrapposti · `duel_clock.py` riproduzione comune · `duel_loader.py` caricamento e frame
+- Confronto dettagliato: `compare_window.py` finestra · `lift_pane.py` pannello alzata · `compare_plot.py` · `compare_table.py`
 - Aspetto: `hit_test.py` punto/linea sotto il clic · `element_edits.py` ritocchi per elemento · `element_popup.py` finestrella del ritocco · `hidden_list.py` elenco nascosti con «Mostra» · `appearance_panel.py` scheda a sezioni, «Esporta» fisso · `appearance_style.py` controlli ↔ `OverlayStyle` · `appearance_colors.py` colori singoli · `appearance_link.py` lega a finestra, `.look.json` · `look_bar.py` stili rapidi · `look_store.py` stili salvati · `color_button.py` campione · `color_picker.py` popup colori (campioni, recenti, hex, spettro) · `overlay_style.py` stile · `overlay_paint.py` disegno condiviso
 - Libreria: `library_parts.py` avvisi, stati vuoti, cartelle illeggibili · `library_view.py` stanza (atleti, chip, stati vuoti) · `library_grid.py` griglia e selezione · `library_card.py` scheda · `catalog_settings.py` Impostazioni → Catalogo (cartella, tipi, unione) · `library_drag.py` trascinare schede sull'atleta · `library_filters.py` filtri, conteggi · `library_actions.py` menu e azioni sulle alzate · `library_watch.py` rileva cambi alla radice · `thumbs.py` miniature in thread
 - Importazione: `import_bar.py` barra non modale (importa, modifica, sposta) · `import_row.py` riga · `catalog_flow.py` radice, `request` (gate), `install` · `catalog_lifts.py` elenco dei tipi di alzata
 - Export: `export_dialog.py` opzioni · `annotated_export.py` flusso
 
 ## Test — `tests/<modulo>/`
-`angles`, `barbell`, `catalog`, `corrections`, `export`, `ingest`, `io`, `pose`, `processing`, `tracking`, `training`, `ui`; `test_workflow/compare/reps/smoke.py`.
+`angles`, `barbell`, `catalog`, `corrections`, `export`, `ingest`, `io`, `pose`, `processing`, `tracking`, `training`, `ui`; `test_workflow/compare/reps/superpose/smoke.py`.
 
 ## Comandi
 - Installazione: `pip install -e ".[dev,pose,ui]"`

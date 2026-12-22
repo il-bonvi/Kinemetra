@@ -1,0 +1,115 @@
+"""Scheletri di due alzate portati nello stesso tempo e nello stesso spazio. Senza interfaccia.
+
+Le coordinate sono i pixel del video, con l'origine sulla caviglia del lato vicino all'inizio
+dell'alzata (y verso il basso). Nessuna scala: le proporzioni restano quelle riprese. Se i due
+atleti guardano in direzioni opposte, B viene specchiato.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, replace
+
+import numpy as np
+
+from kinemetra.compare import Lift, timing
+from kinemetra.pose.skeleton import INDEX
+from kinemetra.reps import Rep
+
+ANCHOR_FRAMES = 5       # la caviglia e' la mediana dei primi frame, per non ereditare il tremolio
+
+
+def rep_lift(lift: Lift, rep: Rep, label: str | None = None) -> Lift:
+    """L'alzata ristretta a una ripetizione."""
+    return replace(lift, start=rep.start, end=rep.end, keys=[], label=label or lift.label)
+
+
+def anchor(lift: Lift) -> np.ndarray:
+    """(x, y) della caviglia vicina all'inizio; ValueError se in tutta l'alzata non c'e'."""
+    if lift.points is None:
+        raise ValueError(f"{lift.label}: mancano i punti dello scheletro.")
+    i = INDEX[f"{lift.side[0]}_ankle"]
+    pts = lift.points[lift.start:lift.end + 1, i]
+    ok = np.isfinite(pts).all(axis=1)
+    if lift.bad is not None and (ok & ~lift.bad[lift.start:lift.end + 1, i]).any():
+        ok &= ~lift.bad[lift.start:lift.end + 1, i]
+    if not ok.any():
+        raise ValueError(f"{lift.label}: la caviglia non si vede mai in questa alzata.")
+    return np.median(pts[ok][:ANCHOR_FRAMES], axis=0)
+
+
+def sample(lift: Lift, frames: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Punti (m, P, 2) e «non affidabile» (m, P) a frame frazionari (NaN nel frame = niente)."""
+    frames = np.asarray(frames, dtype=float)
+    out = np.full((len(frames), *lift.points.shape[1:]), np.nan)
+    bad = np.ones((len(frames), lift.points.shape[1]), dtype=bool)
+    ok = np.isfinite(frames)
+    f = np.clip(frames[ok], 0, len(lift.points) - 1)
+    lo = np.floor(f + 1e-9).astype(int)
+    w = np.clip(f - lo, 0.0, 1.0)
+    w[w < 1e-6] = 0.0
+    hi = np.where(w > 0, np.minimum(lo + 1, len(lift.points) - 1), lo)   # frame intero: solo quello
+    out[ok] = lift.points[lo] + (lift.points[hi] - lift.points[lo]) * w[:, None, None]
+    bad[ok] = False if lift.bad is None else lift.bad[lo] | lift.bad[hi]
+    return out, bad
+
+
+@dataclass
+class Superposed:
+    x: np.ndarray           # asse comune (% dell'alzata, o secondi in tempo reale)
+    xlabel: str
+    bounds: list[float]
+    frames_a: np.ndarray    # frame (frazionario) di ciascun video per ogni posizione
+    frames_b: np.ndarray
+    a: np.ndarray           # (m, P, 2) rispetto alla caviglia di partenza
+    b: np.ndarray
+    bad_a: np.ndarray
+    bad_b: np.ndarray
+    mirrored: bool          # B specchiato
+
+    def box(self) -> tuple[float, float, float, float]:
+        """(x min, x max, y min, y max) di entrambi: la stessa inquadratura per tutta l'alzata."""
+        pts = np.concatenate([self.a, self.b]).reshape(-1, 2)
+        pts = pts[np.isfinite(pts).all(axis=1)]
+        (x0, y0), (x1, y1) = pts.min(axis=0), pts.max(axis=0)
+        return float(x0), float(x1), float(y0), float(y1)
+
+
+def superpose(a: Lift, b: Lift, mode: str = "linear") -> Superposed:
+    """`mode` come in `compare.timing`: "linear" (0-100 %), "keys" o "real"."""
+    a.validate()
+    b.validate()
+    origin_a, origin_b = anchor(a), anchor(b)
+    x, fa, fb, bounds, xlabel = timing(a, b, mode)
+    pa, bad_a = sample(a, fa)
+    pb, bad_b = sample(b, fb)
+    pa, pb = pa - origin_a, pb - origin_b
+    mirrored = a.facing * b.facing < 0
+    if mirrored:
+        pb[..., 0] *= -1
+    return Superposed(x, xlabel, bounds, fa, fb, pa, pb, bad_a, bad_b, mirrored)
+
+
+# --- riproduzione: una posizione comune 0..1 -----------------------------------------------
+def n_steps(a: Lift, b: Lift, mode: str = "linear") -> int:
+    """Posizioni della barra comune: un passo vale un frame dell'alzata che ne ha di piu'."""
+    if mode == "real":
+        return int(round(max(a.duration, b.duration) * max(a.fps, b.fps))) + 1
+    return max(a.end - a.start, b.end - b.start) + 1
+
+
+def frames_at(a: Lift, b: Lift, pos: float, mode: str = "linear") -> tuple[float, float]:
+    """Frame (frazionario) di A e di B alla posizione `pos`; in tempo reale chi finisce prima resta fermo."""
+    if mode == "real":
+        t = pos * max(a.duration, b.duration)
+        return min(a.start + t * a.fps, a.end), min(b.start + t * b.fps, b.end)
+    return a.start + pos * (a.end - a.start), b.start + pos * (b.end - b.start)
+
+
+def pose_at(lift: Lift, frame: float, origin: np.ndarray, mirror: bool = False
+            ) -> tuple[np.ndarray, np.ndarray]:
+    """Scheletro (P, 2) rispetto a `origin` e punti non affidabili (P,) a un frame frazionario."""
+    pts, bad = sample(lift, np.array([frame]))
+    xy = pts[0] - origin
+    if mirror:
+        xy[:, 0] *= -1
+    return xy, bad[0]

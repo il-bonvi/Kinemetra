@@ -20,6 +20,7 @@ def build_menus(win) -> None:
     win.room_menus = {"file": f}
     act(f, "Apri video…", ["Ctrl+O"], win.open_dialog)
     act(f, "Libreria", ["Ctrl+L"], win.go_home)
+    act(f, "Confronto", ["Ctrl+K"], win.show_duel)
     act(f, "Torna al video", ["Ctrl+Shift+L"], win.back_to_video)
     act(f, "Importa video…", ["Ctrl+I"], lambda: catalog_flow.start_import(win, []))
     act(f, "Impostazioni del catalogo…", ["Ctrl+,"], lambda: catalog_flow.settings(win))
@@ -71,8 +72,6 @@ def build_menus(win) -> None:
     rp = win.menuBar().addMenu("Ri&petizioni")
     win.room_menus["video"].append(rp)
     act(rp, "Segna ripetizione", ["M"], win.reps.mark)
-    act(rp, "Inizio della rep sul frame corrente", ["Alt+I"], lambda: win.reps.edge_here("start"))
-    act(rp, "Fine della rep sul frame corrente", ["Alt+O"], lambda: win.reps.edge_here("end"))
     act(rp, "Ripetizione precedente", [",", "PgUp"], lambda: win.reps.step(-1))
     act(rp, "Ripetizione successiva", [".", "PgDown"], lambda: win.reps.step(1))
     act(rp, "Ripeti la ripetizione corrente", ["Shift+L"], win.reps.toggle_loop)
@@ -83,7 +82,7 @@ def build_menus(win) -> None:
     act(a, "Annulla scelta (atleta, oggetto, scala)", ["Escape"], win.cancel_pick)
     act(a, "Analizza (tracking, posa, angoli)", ["Ctrl+R"], an.analyze)
     act(a, "Esporta angoli in CSV", ["Ctrl+Shift+E"], an.export_csv)
-    act(a, "Confronta con un'altra alzata…", ["Ctrl+K"], win.open_compare)
+    act(a, "Confronto dettagliato (punti chiave, metriche)…", ["Ctrl+Shift+K"], win.open_compare)
     act(a, "Mostra / nascondi scheletro", ["S"], win.analysis_panel.skeleton.toggle)
     act(a, "Mostra / nascondi angoli sul video", ["D"], win.analysis_panel.show_angles.toggle)
     c, cr = win.menuBar().addMenu("&Correggi"), win.correct
@@ -143,3 +142,14 @@ def _export_training(win) -> None:
     if folder:
         cfg.setValue("training_dir", folder)
         win.correct.export_training(folder)
+
+
+def duel_choices(win, choice):
+    """I video del catalogo da proporre nel Confronto, i piu' recenti per primi."""
+    from kinemetra.ui.library_filters import status_of
+
+    cat = catalog_flow.saved()
+    if cat is None:
+        return []
+    entries = sorted(cat.entries(), key=lambda e: (e.day_text if e.day else "", e.athlete), reverse=True)
+    return [choice(str(e.video_path), f"{e.athlete} · {e.label()}", status_of(e)[0], e.folder) for e in entries]

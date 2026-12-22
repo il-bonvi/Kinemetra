@@ -22,7 +22,8 @@ class RepBar(QWidget):
     mark = Signal()
     remove = Signal()
     loop_toggled = Signal()
-    edge_here = Signal(str)   # "start" | "end": sul frame corrente
+    set_in = Signal()
+    set_out = Signal()
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
@@ -31,6 +32,10 @@ class RepBar(QWidget):
         lay.setSpacing(6)
         self.title = QLabel()
         self.title.setMinimumWidth(150)
+        self.loop = Chip("Ripeti rep")
+        self.loop.setToolTip("Ripete in continuo la rep in cui ti trovi e fa partire il video (Maiusc+L)")
+        self.loop.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.loop.clicked.connect(lambda _c=False: self.loop_toggled.emit())
         self.prev = _button("◀", "ghost", "Ripetizione precedente (, o Pag↑)", lambda: self.step.emit(-1))
         self.next = _button("▶", "ghost", "Ripetizione successiva (. o Pag↓)", lambda: self.step.emit(1))
         holder = QWidget()
@@ -45,28 +50,19 @@ class RepBar(QWidget):
         self._scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self._scroll.setFixedHeight(34)
         self._scroll.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.loop = Chip("Ripeti rep")
-        self.loop.setToolTip("Ripete in continuo la rep in cui ti trovi (Maiusc+L)")
-        self.loop.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.loop.clicked.connect(lambda _c=False: self.loop_toggled.emit())
         add = _button("Segna rep [M]", "secondary",
                       "Da inizio (I) a fine (O); senza fine marcata vale il frame corrente", self.mark.emit)
         self.delete = _button("Elimina rep", "ghost",
                               "Toglie la rep corrente e rimette inizio e fine, per correggerla (Maiusc+Canc)",
                               self.remove.emit)
-        start = _button("Inizio qui", "ghost",
-                        "Porta l'inizio della rep sul frame corrente (Alt+I); puoi anche trascinarne il bordo",
-                        lambda: self.edge_here.emit("start"))
-        end = _button("Fine qui", "ghost",
-                      "Porta la fine della rep sul frame corrente (Alt+O); puoi anche trascinarne il bordo",
-                      lambda: self.edge_here.emit("end"))
-        self.edges = (start, end)
         lay.addWidget(self.title)
         lay.addWidget(self.prev)
         lay.addWidget(self._scroll, 100)     # largo quanto le rep, cosi' ▶ sta accanto all'ultima
         lay.addWidget(self.next)
-        lay.addStretch(1)
         lay.addWidget(self.loop)
+        lay.addStretch(1)
+        start = _button("Inizio [I]", "secondary", "Segna l'inizio sul frame corrente", self.set_in.emit)
+        end = _button("Fine [O]", "secondary", "Segna la fine sul frame corrente", self.set_out.emit)
         lay.addWidget(start)
         lay.addWidget(end)
         lay.addWidget(add)
@@ -89,8 +85,6 @@ class RepBar(QWidget):
             chip.deleteLater()
         widths = [max(34, c.sizeHint().width()) for c in self.chips]
         self._scroll.setMaximumWidth(sum(widths) + self._row.spacing() * max(0, len(widths) - 1) + 2)
-        for b in self.edges:
-            b.setEnabled(count > 0)
         for i, chip in enumerate(self.chips):
             chip.setChecked(i == current)
         if current is not None:

@@ -19,7 +19,8 @@ class RepController:
         bar.mark.connect(self.mark)
         bar.remove.connect(self.remove)
         bar.loop_toggled.connect(self.toggle_loop)
-        bar.edge_here.connect(self.edge_here)
+        bar.set_in.connect(win.set_in)
+        bar.set_out.connect(win.set_out)
         win.timeline.rep_edge_moved.connect(self.drag_edge)
         win.timeline.rep_edge_released.connect(self._save)
 
@@ -74,25 +75,6 @@ class RepController:
         self.win._refresh()
         self._say(f"Rep {n} eliminata: inizio e fine sono sui marcatori (M per rimetterla).")
 
-    def edge_here(self, edge: str) -> None:
-        """Porta inizio o fine della rep sul frame corrente."""
-        p = self.win.player
-        if not p.loaded:
-            return
-        p.pause()
-        frame = p.index
-        i = self.reps.target(frame, edge)
-        if i is None:
-            self._say("Nessuna rep da modificare qui: segnala con M.")
-            return
-        got = self.reps.move(i, edge, frame, p.n_frames)
-        self._save()
-        self._show(i)
-        self.win._refresh()
-        name = "Inizio" if edge == "start" else "Fine"
-        self._say(f"{name} della rep {i + 1} al frame {got + 1}."
-                  + ("" if got == frame else " (fermato al limite consentito)"))
-
     def drag_edge(self, i: int, edge: str, frame: int) -> None:
         """Bordo trascinato sulla timeline: il video mostra il frame; si salva al rilascio."""
         p = self.win.player
@@ -134,7 +116,7 @@ class RepController:
         if on:
             self.win._loop_on = False             # un solo ciclo alla volta (L o Maiusc+L)
         self._apply_loop()
-        if was_playing:
+        if was_playing or (on and self.current is not None):
             self.win.player.play()
 
     def loop_range(self) -> tuple[int, int] | None:
