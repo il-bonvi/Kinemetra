@@ -43,6 +43,8 @@ Presets: squat, deadlift, lunge, power_clean, olympic (o un file .yaml).
 `kinemetra ui` apre il player. Apri con Ctrl+O o trascinando il file (viene convertito a fps costanti).
 Spazio play/pausa · V cambia vista (video, solo scheletro su nero, affiancati; anche il menu accanto alla velocità) · ←/→ 1 frame · Maiusc+←/→ 10 frame · Home/Fine · [ ] velocita' (da 0,05x a 8x) · I/O inizio/fine · Invio aggiunge il taglio · L ripete tra I e O · Canc elimina · Ctrl+E esporta (un clip per taglio, `<video>_tNN.kinemetra.mp4`).
 
+Ripetizioni: I all'inizio, O alla fine (o fermati sull'ultimo frame), M la segna (salvate accanto al video, `.reps.json`). Sopra la timeline: numero della rep e durata, clic sul numero per saltarci, `,` / `.` (o Pag↑/Pag↓) precedente e successiva, Maiusc+L la ripete in continuo, Per modificarla: trascina il bordo sulla timeline, oppure fermati sul frame giusto e premi «Inizio qui» / «Fine qui» (Alt+I / Alt+O); Maiusc+Canc la elimina. Nel grafico degli angoli inizio e fine sono righe tratteggiate con il numero in mezzo.
+
 Scheda Analisi: A scegli l'atleta (clic sul riquadro) · Ctrl+R analizza (tracking, posa, angoli; la prima volta scarica i modelli) · S scheletro (menu accanto: entrambi i lati, solo destro o solo sinistro) · D angoli sul video (le spunte in tabella scelgono quali) · clic su Min/Max va a quel frame · Ctrl+Maiusc+E CSV. Cambiare preset, lato, convenzione (interna o clinica) o filtro ricalcola subito. Se accanto al video c'e' gia' un'analisi, si carica da sola. Per analizzare un taglio: Ctrl+Maiusc+O apre il clip selezionato.
 
 ## Confronto di due alzate

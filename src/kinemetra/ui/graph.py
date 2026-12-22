@@ -9,6 +9,14 @@ from PySide6.QtCore import Qt, Signal
 from kinemetra.ui.graph_legend import GraphLegend
 
 PALETTE = ["#4ea8ff", "#ffa94d", "#6bd68a", "#ff6b81", "#c792ea", "#e6d35a", "#5fd4d4", "#b0b0b0"]
+PAD_TOP, PAD_BOTTOM = 20, 6     # pixel liberi sopra (numeri delle rep) e sotto le curve
+
+
+class SecondsAxis(pg.AxisItem):
+    """L'unita' sta sui numeri: niente scritta sotto l'asse, che occupava una riga."""
+
+    def tickStrings(self, values, scale, spacing):
+        return [f"{t} s" for t in super().tickStrings(values, scale, spacing)]
 
 
 class AngleGraph(pg.PlotWidget):
@@ -16,10 +24,9 @@ class AngleGraph(pg.PlotWidget):
     curves_changed = Signal(dict, object)       # colori e curve accese: per la lista in Aspetto
 
     def __init__(self, parent=None) -> None:
-        super().__init__(parent)
+        super().__init__(parent, axisItems={"bottom": SecondsAxis(orientation="bottom")})
         self.setMinimumHeight(150)
         self.setBackground(None)
-        self.setLabel("bottom", "tempo (s)")
         self.setLabel("left", "angolo 2D (°)")
         self.showGrid(x=True, y=True, alpha=0.2)
         self.setMenuEnabled(False)
@@ -29,10 +36,14 @@ class AngleGraph(pg.PlotWidget):
         self._fps = 25.0
         self._n = 0
         self._items: list = []
+        self._reps: list[tuple[int, int]] = []
+        self._rep_items: list = []
+        self._yrange: tuple[float, float] | None = None
         self.scene().sigMouseClicked.connect(self._clicked)
         self.curve_legend = GraphLegend(self)
         self.curve_legend.hide()
         self.curve_toggled = self.curve_legend.toggled
+        self.getViewBox().sigResized.connect(lambda *_: self._fit())
 
     def colors(self, keys: list[str]) -> dict[str, str]:
         return {k: PALETTE[i % len(PALETTE)] for i, k in enumerate(keys)}
@@ -45,11 +56,16 @@ class AngleGraph(pg.PlotWidget):
         self._items = []
         self._fps = fps
         colors = self.colors(list(values))
+        lows, highs = [], []
         for k, v in values.items():
             if k not in visible:
                 continue
             t = np.arange(len(v)) / fps
             self._n = len(v)
+            finite = v[np.isfinite(v)]
+            if finite.size:
+                lows.append(float(finite.min()))
+                highs.append(float(finite.max()))
             faint = pg.PlotDataItem(t, v, pen=pg.mkPen(colors[k], width=1, style=Qt.PenStyle.DotLine),
                                     connect="finite")
             solid = pg.PlotDataItem(t, np.where(unreliable[k], np.nan, v),
@@ -61,12 +77,61 @@ class AngleGraph(pg.PlotWidget):
             self._n = 0
         self.curve_legend.set_curves(colors, visible)
         self.curves_changed.emit(colors, set(visible))
+        self._yrange = (min(lows), max(highs)) if lows else None
+        self._draw_reps()                       # gli fps possono essere cambiati
         self.enableAutoRange()
+        self._make_header()
+        self._fit()
+
+    def _make_header(self) -> None:
+        """Fascia sopra il grafico per i pulsanti degli angoli: cosi' non coprono le curve."""
+        if self.plotItem is None:                       # widget in chiusura
+            return
+        legend = self.curve_legend
+        top = legend.height() + 6 if legend._chips else 1
+        self.getPlotItem().layout.setContentsMargins(1, top, 1, 1)
+
+    def _fit(self) -> None:
+        """Scala verticale aderente alle curve, con i margini fissi in pixel."""
+        if self.plotItem is None:
+            return
+        vb = self.getViewBox()
+        usable = vb.height() - PAD_TOP - PAD_BOTTOM
+        if self._yrange is None or usable <= 10:
+            return
+        low, high = self._yrange
+        unit = max(high - low, 1.0) / usable            # gradi per pixel
+        vb.setYRange(low - PAD_BOTTOM * unit, high + PAD_TOP * unit, padding=0)
+        for it in self._rep_items:
+            if getattr(it, "label", None) is not None:
+                it.label.setPosition(1 - 10 / vb.height())
+
+    def set_reps(self, reps: list[tuple[int, int]]) -> None:
+        """Inizio e fine di ogni rep (righe tratteggiate tenui) e il suo numero in mezzo."""
+        self._reps = list(reps)
+        self._draw_reps()
+
+    def _draw_reps(self) -> None:
+        for it in self._rep_items:
+            self.removeItem(it)
+        self._rep_items = []
+        edge = pg.mkPen((150, 180, 220, 110), width=1, style=Qt.PenStyle.DashLine)
+        for n, (s, e) in enumerate(self._reps, 1):
+            items = [pg.InfiniteLine(s / self._fps, angle=90, pen=edge),
+                     pg.InfiniteLine(e / self._fps, angle=90, pen=edge),
+                     # riga invisibile a meta': porta solo il numero, che resta in alto con qualunque scala
+                     pg.InfiniteLine((s + e) / 2 / self._fps, angle=90, pen=pg.mkPen(None), label=str(n),
+                                     labelOpts={"position": 0.92, "color": (170, 190, 220, 190)})]
+            for it in items:
+                self.addItem(it, ignoreBounds=True)
+                self._rep_items.append(it)
+        self._fit()
 
     def resizeEvent(self, ev) -> None:
         super().resizeEvent(ev)
         if "curve_legend" in self.__dict__:
             self.curve_legend.place()
+            self._make_header()
 
     def set_position(self, frame: int) -> None:
         self._cursor.setValue(frame / self._fps)

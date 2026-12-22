@@ -221,3 +221,13 @@ def test_hidden_curves_are_saved_with_the_video(win, clip):  # noqa: F811
     win.analysis.recompute()                        # anche ricalcolando resta spenta
     assert key not in panel.visible_keys()
     assert json.loads(path.read_text(encoding="utf-8"))["hidden_curves"] == [key]
+
+
+@needs_ffmpeg
+def test_review_marks_show_as_soon_as_the_video_opens(win, clip):  # noqa: F811
+    cr = _analyzed(win, clip)
+    cr.on_frame(4)
+    win.view.editor.moved.emit("l_ankle", 70.0, 98.0)
+    video = win.working
+    _open(win, video)                                                  # riapertura, senza toccare niente
+    assert win.timeline._pending == [4]

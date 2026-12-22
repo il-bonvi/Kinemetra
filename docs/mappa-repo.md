@@ -4,7 +4,7 @@ Radice: `STATO.md`, `README.md`, `pyproject.toml` (entry point `kinemetra`), `.g
 
 ## `src/kinemetra/`
 - `cli.py` parser e dispatch · `cli_commands.py` probe, ingest, track, pose, process, ui · `cli_angles.py` angles · `cli_analyze.py` analyze
-- `workflow.py` flusso senza UI (`Analysis`, `summarize`, CSV) · `analysis_run.py` tracking e posa in un solo passaggio · `compare.py` confronto, senza UI · `device.py` GPU/CPU dei modelli
+- `workflow.py` flusso senza UI (`Analysis`, `summarize`, CSV) · `analysis_run.py` tracking e posa in un solo passaggio · `compare.py` confronto, senza UI · `reps.py` ripetizioni e `<video>.reps.json`, senza UI · `device.py` GPU/CPU dei modelli
 - `ingest/`: `probe.py` metadati, rotazione, VFR · `convert.py` ingest H.264 CFR · `trim.py` clip esatti · `ffmpeg.py` ricerca ffmpeg · `frames.py` lettura frame
 - `tracking/`: `tracker.py` `track_athlete` · `detector.py` YOLOX persone · `boxes.py` scelta col clic · `debug.py` video di controllo
 - `pose/`: `base.py` `PoseBackend` · `rtmpose.py` backend rtmlib Halpe26 · `run.py` `estimate_video` · `skeleton.py` scheletro 19 punti · `debug.py` video di controllo · `mediapipe.py` segnaposto
@@ -21,6 +21,7 @@ Radice: `STATO.md`, `README.md`, `pyproject.toml` (entry point `kinemetra`), `.g
 ### `ui/` 
 - Tema e kit: `theme/` (`tokens.py` token scuri/chiari, `qss.py` unico stylesheet, `motion.py` durate e movimento ridotto, `__init__.py` `apply`, palette) · `kit/` (`button.py`, `chip.py`, `field.py` etichetta flottante, `flow.py` righe a capo, `panel.py`, `picker.py` scelta/«+ Crea», `section.py` sezione animata)
 - Finestra e riproduzione: `app.py` avvio, tema · `main_window.py` finestra con le due stanze, tasto Home, flusso · `fade_stack.py` pila con dissolvenza · `editor_view.py` editor (barra, rail, centro, pannello) · `editor_top.py` barra in alto (contesto, avanzamento, palette, azione consigliata) · `progress_strip.py` striscia di avanzamento e passo suggerito · `command_palette.py` palette Ctrl+P · `video_overlays.py` HUD e barra flottante sul video · `fit.py` pannelli che si restringono invece di tagliarsi · `graph_legend.py` pulsanti per accendere gli angoli (grafico e Aspetto) · `spark_delegate.py` curva nella cella della tabella · `kit/empty.py` liste e tabelle con testo guida da vuote · `icons.py` icone vettoriali (rail, trasporto) · `tool_rail.py` rail di strumenti · `side_panel.py` pannello laterale animato e ridimensionabile · `menus.py` menu, scorciatoie · `player.py` · `prefetch.py` frame in thread · `video_view.py` video, overlay, zoom/pan · `zoom.py` geometria dello zoom · `point_edit.py` trascinamento dei punti · `correct_panel.py` scheda Correggi · `correct_controller.py` correzioni ↔ vista e analisi · `analysis_labels.py` etichette e colori degli angoli · `timeline.py` · `transport.py` · `speeds.py`, `speed_combo.py` velocità scelte/scritte, uguali in app ed export · `segments.py` modello tagli · `segment_panel.py` elenco tagli · `timecode.py` · `scroll.py` · `workers.py`, `jobs.py` thread · `eta.py` tempo stimato alla fine · `errors.py` log errori · `wheel_guard.py` rotella
+- Ripetizioni: `rep_bar.py` barra sopra la timeline · `rep_controller.py` segna, salta, ripeti, salva
 - Analisi: `analysis_panel.py` scheda · `analysis_controller.py` flusso · `graph.py` grafico angoli · `angle_overlay.py` archi sul video · `angles_box.py` gruppo Angoli
 - Bilanciere: `bar_panel.py` scheda · `bar_controller.py` flusso · `bar_graph.py` grafico h, v
 - Confronto: `compare_window.py` finestra · `lift_pane.py` pannello alzata · `compare_plot.py` · `compare_table.py`
@@ -30,7 +31,7 @@ Radice: `STATO.md`, `README.md`, `pyproject.toml` (entry point `kinemetra`), `.g
 - Export: `export_dialog.py` opzioni · `annotated_export.py` flusso
 
 ## Test — `tests/<modulo>/`
-`angles`, `barbell`, `catalog`, `corrections`, `export`, `ingest`, `io`, `pose`, `processing`, `tracking`, `training`, `ui`; `test_workflow/compare/smoke.py`.
+`angles`, `barbell`, `catalog`, `corrections`, `export`, `ingest`, `io`, `pose`, `processing`, `tracking`, `training`, `ui`; `test_workflow/compare/reps/smoke.py`.
 
 ## Comandi
 - Installazione: `pip install -e ".[dev,pose,ui]"`
