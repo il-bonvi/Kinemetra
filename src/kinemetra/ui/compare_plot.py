@@ -5,6 +5,7 @@ from __future__ import annotations
 import numpy as np
 import pyqtgraph as pg
 from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QToolButton
 
 COLOR_A, COLOR_B = "#4ea8ff", "#ffa94d"
 
@@ -17,6 +18,23 @@ class ComparePlot(pg.PlotWidget):
         self.setMenuEnabled(False)
         self._legend = self.addLegend(offset=(10, 10))
         self._items: list = []
+        self.getViewBox().setDefaultPadding(0.1)      # aria attorno alle curve e al pulsante
+        self.recenter_btn = QToolButton(self)
+        self.recenter_btn.setText("⤢")
+        self.recenter_btn.setToolTip("Ricentra il grafico (dopo zoom o spostamento)")
+        self.recenter_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.recenter_btn.setFixedSize(22, 22)
+        self.recenter_btn.clicked.connect(lambda _c=False: self.recenter())
+
+    def recenter(self) -> None:
+        self.enableAutoRange()
+        self.autoRange()
+
+    def resizeEvent(self, e) -> None:
+        super().resizeEvent(e)
+        if "recenter_btn" in self.__dict__:
+            self.recenter_btn.move(self.width() - 26, 4)      # in alto a destra, dentro il grafico
+            self.recenter_btn.raise_()
 
     def clear_curves(self) -> None:
         for it in self._items:

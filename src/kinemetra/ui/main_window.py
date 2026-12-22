@@ -21,7 +21,7 @@ from kinemetra.ui.correct_panel import CorrectPanel
 from kinemetra.ui.command_palette import CommandPalette
 from kinemetra.ui.video_overlays import ContextBar, Hud
 from kinemetra.ui.duel_room import DuelRoom
-from kinemetra.ui.duel_slot import Choice
+from kinemetra.ui.duel_picker import Choice
 from kinemetra.ui.editor_view import EditorView
 from kinemetra.ui.fade_stack import FadeStack
 from kinemetra.ui.graph import AngleGraph
@@ -81,7 +81,9 @@ class MainWindow(JobMixin, QMainWindow):
         self.side = self.editor.side
         self.editor.topbar.export_btn.clicked.connect(lambda _c=False: self.export_annotated())
         self.library, self.import_bar = LibraryView(), ImportBar()
-        self.duel = DuelRoom(self.analysis_panel.params, lambda t: self.statusBar().showMessage(t))
+        self.duel = DuelRoom(self.analysis_panel.params, lambda t: self.statusBar().showMessage(t),
+                             lambda: self.appearance.style())
+        self.duel.look_changed.connect(self._look_changed)
         self.stack = FadeStack()                      # le stanze: Libreria, Editor, Confronto
         self.stack.addWidget(self.library)
         self.stack.addWidget(self.editor)
@@ -216,6 +218,11 @@ class MainWindow(JobMixin, QMainWindow):
         if from_editor and self.analysis.result is not None:
             rep = self.reps.current if self.reps.current is not None else 0
             self.duel.load(self.duel.slots[0], str(self.working), rep)
+
+    def _look_changed(self, video) -> None:
+        """Il Confronto ha tolto o rimesso segmenti del video aperto: l'editor li rilegge."""
+        if self.working is not None and Path(video) == Path(self.working):
+            link.load_look(self)
 
     def toggle_fullscreen(self) -> None:
         self.showNormal() if self.isFullScreen() else self.showFullScreen()

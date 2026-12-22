@@ -2,16 +2,19 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
-from PySide6.QtCore import QPointF, Qt
+from PySide6.QtCore import QPointF, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import QWidget
 
 from kinemetra.pose.skeleton import BONES, INDEX
+from kinemetra.ui.hit_test import hit
+from kinemetra.ui.overlay_style import BONE_PART, POINT_PART, OverlayStyle
 
 MARGIN = 28
+NAMES = {i: n for n, i in INDEX.items()}
 
 
 @dataclass
@@ -20,6 +23,7 @@ class Pose:
     bad: np.ndarray     # (P,)
     color: str
     side: str           # lato vicino: "left" | "right"
+    style: OverlayStyle = OverlayStyle()    # parti, linee e punti tolti
 
 
 def bones_for(side: str, both: bool) -> list[tuple[int, int]]:
@@ -34,7 +38,24 @@ def bones_for(side: str, both: bool) -> list[tuple[int, int]]:
     return out
 
 
+def visible(pose: Pose, both: bool) -> tuple[list[tuple[int, int]], list[int]]:
+    """Segmenti e punti da disegnare, tolti quelli che l'utente ha nascosto."""
+    st, bones, points = pose.style, [], set()
+    for i, j in bones_for(pose.side, both):
+        a, b = NAMES[i], NAMES[j]
+        points |= {i, j}
+        part = BONE_PART.get((a, b))                 # None: il raccordo testa-busto
+        parts = {part} if part else {"head", "torso"}
+        if parts <= st.parts and not st.bone_hidden(a, b):
+            bones.append((i, j))
+    keep = [i for i in sorted(points) if POINT_PART[NAMES[i]] in st.parts and not st.point_hidden(NAMES[i])
+            and (NAMES[i] != "hip_center" or st.show_hip_center) and st.show_points]
+    return bones, keep
+
+
 class SkeletonCanvas(QWidget):
+    clicked = Signal(list, object)      # [(indice posa, "point"|"bone", chiave)], posizione sullo schermo
+
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
         self.setMinimumHeight(240)
@@ -43,7 +64,8 @@ class SkeletonCanvas(QWidget):
         self._box = (-100.0, 100.0, -200.0, 20.0)
         self._zoom, self._pan = 1.0, QPointF()
         self._drag: QPointF | None = None
-        self.setToolTip("Rotella: ingrandisci · trascina: sposta · doppio clic: tutto")
+        self._press: QPointF | None = None
+        self.setToolTip("Clic su una linea o un punto: nascondi\nRotella: ingrandisci · trascina: sposta · doppio clic: tutto")
 
     def set_box(self, box: tuple[float, float, float, float]) -> None:
         self._box = box
@@ -79,19 +101,33 @@ class SkeletonCanvas(QWidget):
         color = QColor(pose.color)
         color.setAlpha(225)                                       # dove coincidono si vedono entrambi
         ok = np.isfinite(pose.xy).all(axis=1)
-        used = set()
-        for i, j in bones_for(pose.side, self.both):
+        bones, points = visible(pose, self.both)
+        for i, j in bones:
             if not (ok[i] and ok[j]):
                 continue
-            used |= {i, j}
             weak = pose.bad[i] or pose.bad[j]
             p.setPen(QPen(color, 1.5 if weak else 3, Qt.PenStyle.DotLine if weak else Qt.PenStyle.SolidLine,
                           Qt.PenCapStyle.RoundCap))
             p.drawLine(self.map(*pose.xy[i]), self.map(*pose.xy[j]))
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(color)
-        for i in used:
-            p.drawEllipse(self.map(*pose.xy[i]), 3.5, 3.5)
+        for i in points:
+            if ok[i]:
+                p.drawEllipse(self.map(*pose.xy[i]), 3.5, 3.5)
+
+    def hits(self, pos: QPointF) -> list[tuple[int, str, str]]:
+        """Per ogni scheletro, il punto o la linea sotto `pos`."""
+        def to_widget(x: float, y: float) -> tuple[float, float]:
+            q = self.map(x, y)
+            return q.x(), q.y()
+
+        out = []
+        for n, pose in enumerate(self.poses):
+            style = replace(pose.style, side=None if self.both else pose.side)
+            found = hit(pose.xy, pose.bad, to_widget, style, (pos.x(), pos.y()))
+            if found:
+                out.append((n, *found))
+        return out
 
     # --- zoom ------------------------------------------------------------------------------
     def wheelEvent(self, e) -> None:
@@ -103,7 +139,7 @@ class SkeletonCanvas(QWidget):
         self.update()
 
     def mousePressEvent(self, e) -> None:
-        self._drag = e.position()
+        self._drag = self._press = e.position()
 
     def mouseMoveEvent(self, e) -> None:
         if self._drag is not None:
@@ -111,8 +147,13 @@ class SkeletonCanvas(QWidget):
             self._drag = e.position()
             self.update()
 
-    def mouseReleaseEvent(self, _e) -> None:
+    def mouseReleaseEvent(self, e) -> None:
         self._drag = None
+        press, self._press = self._press, None
+        if press is not None and (e.position() - press).manhattanLength() < 4:       # clic, non trascinamento
+            found = self.hits(e.position())
+            if found:
+                self.clicked.emit(found, e.globalPosition().toPoint())
 
     def mouseDoubleClickEvent(self, _e) -> None:
         self.reset_view()

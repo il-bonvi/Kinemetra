@@ -8,8 +8,12 @@ pytest.importorskip("cv2")
 pytest.importorskip("pyqtgraph")
 
 from conftest import needs_ffmpeg
+from PySide6.QtCore import Qt
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 from test_analysis import _open, _wait, win  # noqa: F401  (win è una fixture)
+
+from kinemetra.pose.skeleton import INDEX
 
 
 def _load_done(room):
@@ -44,7 +48,21 @@ def test_dal_video_alla_stanza_affiancati_e_sovrapposti(win, clip):  # noqa: F81
     assert b.lift() is None and room.clock.n == 21
     room.load(b, str(win.working))
     _load_done(room)
-    assert b.rep == 0 and room.clock.n == 21 and room.angle.count() > 0
+    assert b.rep == 0 and room.clock.n == 21
+    chips = {c.text(): c for c in room.graphs.chips._chips}
+    for name in ("knee", "hip"):
+        chips[name].setChecked(True)
+    QApplication.processEvents()
+    assert set(room.graphs.plots) >= {"knee", "hip"}              # piu' angoli assieme
+    assert a.view._angles == []                                   # goniometri: solo se richiesti
+    room.gonio_chip.setChecked(True)
+    assert len(a.view._angles) == len(room.graphs.visible_keys()) and len(b.view._angles) > 0
+    room.gonio_chip.setChecked(False)
+    assert "%" in room.time.text() and " s" in room.time.text()
+    plot = room.graphs.plots["knee"]
+    plot.setXRange(10, 20)
+    plot.recenter_btn.click()
+    assert plot.viewRange()[0][0] <= 0 and plot.viewRange()[0][1] >= 99
     room.clock.seek(room.clock.n - 1)
     assert room.current_frames() == [45, 20]                      # fine con fine
     room.over_chip.setChecked(True)
@@ -61,6 +79,30 @@ def test_dal_video_alla_stanza_affiancati_e_sovrapposti(win, clip):  # noqa: F81
     win.show_duel()                                               # ritorno: scelte e rep restano
     _load_done(room)
     assert a.rep == 1 and b.rep == 0
+    room.side_chip.setChecked(True)
+    QApplication.processEvents()
+    bone = "l_knee|l_ankle"                                        # togli e rimetti, come nel video normale
+    a.view.element_clicked.emit("bone", bone, room.mapToGlobal(room.rect().center()))
+    room.skeleton.menu.actions()[0].trigger()
+    assert a.view.style.hidden_bones == (bone,) == b.view.style.hidden_bones       # stesso video: vale per i due
+    assert win.appearance.style().hidden_bones == (bone,)         # anche l'editor lo vede
+    assert win.working.with_suffix(".look.json").is_file()
+    room.skeleton_btn.click()
+    actions = {x.text(): x for x in room.skeleton.menu.actions()}
+    actions["Gambe"].setChecked(False)
+    assert "legs" not in a.view.style.parts and not win.appearance.parts["legs"].isChecked()
+    room.skeleton_btn.click()
+    {x.text(): x for x in room.skeleton.menu.actions()}["Rimostra tutto"].trigger()
+    assert a.view.style.hidden_bones == () and "legs" in a.view.style.parts
+    assert win.appearance.parts["legs"].isChecked()
+    room.over_chip.setChecked(True)                               # clic sugli scheletri sovrapposti
+    QApplication.processEvents()
+    room.clock.seek(0)
+    pose = room.canvas.poses[0]
+    mid = (pose.xy[INDEX["l_knee"]] + pose.xy[INDEX["l_ankle"]]) / 2
+    QTest.mouseClick(room.canvas, Qt.MouseButton.LeftButton, pos=room.canvas.map(*mid).toPoint())
+    assert [x.text().split("Nascondi ")[0] for x in room.skeleton.menu.actions()][0] in ("", "A · ")
+    room.skeleton.menu.close()
     a.change.click()
     assert a.lift() is None
     win.duel.close_videos()

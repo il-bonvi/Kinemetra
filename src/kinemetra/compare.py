@@ -37,6 +37,8 @@ class Lift:
     bad: np.ndarray | None = None       # (n, P)
     side: str = "right"                 # lato vicino alla camera: "left" | "right"
     facing: int = 0                     # +1 rivolto a destra, -1 a sinistra, 0 non noto
+    geom: dict = field(default_factory=dict)     # id angolo -> (tipo, punti, arco dall'estensione)
+    internal: bool = True               # angoli interni (180 = estensione)
 
     @property
     def n_frames(self) -> int:
@@ -67,7 +69,7 @@ def load_lift(video: str | Path, size: tuple[int, int], preset: Preset, *, label
     res = wf.angles_for(a, preset, side=side, facing=facing, internal=internal)
     n = a.n_frames
     return Lift(label, a.meta.fps, res.values, res.unreliable, 0, n - 1, [],
-                a.proc.points[:, :, :2].copy(), a.proc.unreliable.copy(), a.proc.side, a.proc.facing)
+                a.proc.points[:, :, :2].copy(), a.proc.unreliable.copy(), a.proc.side, a.proc.facing, res.anchors, res.internal)
 
 
 def auto_keyframes(values: np.ndarray, start: int, end: int, *, polarity: str = "min",

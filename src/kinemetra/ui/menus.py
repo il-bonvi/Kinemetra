@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import json
+
 from PySide6.QtGui import QAction, QKeySequence
 
+from kinemetra.catalog import UNCATEGORIZED, is_uncategorized
 from kinemetra.ui import catalog_flow
 
 
@@ -152,4 +155,15 @@ def duel_choices(win, choice):
     if cat is None:
         return []
     entries = sorted(cat.entries(), key=lambda e: (e.day_text if e.day else "", e.athlete), reverse=True)
-    return [choice(str(e.video_path), f"{e.athlete} · {e.label()}", status_of(e)[0], e.folder) for e in entries]
+    return [choice(str(e.video_path), f"{e.athlete} · {e.label()}", status_of(e)[0], e.folder,
+                   UNCATEGORIZED if is_uncategorized(e.athlete) else e.athlete, e.lift, e.day, e.load_kg,
+                   _rep_count(e.folder)) for e in entries]
+
+
+def _rep_count(folder) -> int:
+    """Ripetizioni segnate nel video dell'alzata (0 se non ce ne sono o il file non si legge)."""
+    try:
+        path = next(iter(sorted(folder.glob("*.reps.json"))), None)
+        return 0 if path is None else len(json.loads(path.read_text(encoding="utf-8"))["reps"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return 0

@@ -143,6 +143,10 @@ QListWidget#AthleteList { background: $superficie; border: 1px solid $linea; bor
 QListWidget#AthleteList::item { padding: 6px 8px; border-radius: ${r_s}px; }
 QListWidget#AthleteList::item:hover { background: $hover; }
 QListWidget#AthleteList::item:selected { background: $sel; color: $testo; }
+QTreeWidget#DuelTree { background: $superficie; border: 1px solid $linea; border-radius: ${r_m}px; padding: 4px; }
+QTreeWidget#DuelTree::item { padding: 3px 6px; }
+QTreeWidget#DuelTree::item:hover { background: $hover; }
+QTreeWidget#DuelTree::item:selected { background: $sel; color: $testo; }
 QCompleter QAbstractItemView, QListView { selection-background-color: $sel; }
 """)
 
