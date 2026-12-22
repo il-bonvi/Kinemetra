@@ -50,7 +50,7 @@ class AnalysisController(QObject):
         p.run_requested.connect(self.analyze)
         p.csv_requested.connect(self.export_csv)
         p.params_changed.connect(self.recompute)
-        p.visibility_changed.connect(self._on_visibility)
+        p.visibility_changed.connect(self.redraw_curves)
         p.goto_requested.connect(self.seek_requested.emit)
         p.skeleton_toggled.connect(lambda _on: self._draw_overlay())
         view.image_clicked.connect(self._on_click)
@@ -204,10 +204,7 @@ class AnalysisController(QObject):
         conv = "interno (180° = estensione)" if r.internal else "clinico (0° = estensione)"
         self.panel.set_status(f"Lato vicino: {side} · atleta rivolto a {face} · angoli {conv}. "
                               "Angoli 2D nel piano dell'immagine.")
-        keep = self.panel.visible_keys() if self.panel.table.rowCount() else None
-        if keep is not None and not keep & set(r.values):
-            keep = None
-        self.panel.set_result(self.graph.colors(list(r.values)), wf.summarize(r), keep, r.values)
+        self.panel.set_result(self.graph.colors(list(r.values)), wf.summarize(r), r.values)
         self.graph.setVisible(True)
         self.angle_keys.emit(self.graph.colors(list(r.values)))
         self.result_changed.emit()
@@ -220,7 +217,8 @@ class AnalysisController(QObject):
                                 self.panel.visible_keys())
             self.graph.set_position(self._index)
 
-    def _on_visibility(self) -> None:
+    def redraw_curves(self) -> None:
+        """Ridisegna grafico e angoli sul video (cambiate le curve accese)."""
         self._redraw_graph()
         self._draw_overlay()
 

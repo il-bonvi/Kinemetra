@@ -120,7 +120,8 @@ class AnalysisPanel(QWidget):
             hh.setSectionResizeMode(c, mode)
             if w:
                 self.table.setColumnWidth(c, w)
-        self.table.itemChanged.connect(lambda i: i.column() == 0 and self.visibility_changed.emit())
+        self.hidden_curves: set[str] = set()       # curve spente: restano anche cambiando video o preset
+        self.table.itemChanged.connect(self._item_changed)
         self.table.cellClicked.connect(self._cell_clicked)
         lay.addWidget(self.table, 1)
         self._csv = self._button("Esporta CSV", "Salva gli angoli accanto al video", self.csv_requested.emit)
@@ -168,6 +169,23 @@ class AnalysisPanel(QWidget):
         if frame is not None:
             self.goto_requested.emit(int(frame))
 
+    def _item_changed(self, item: QTableWidgetItem) -> None:
+        if item.column() != 0:
+            return
+        key = item.data(Qt.ItemDataRole.UserRole)
+        (self.hidden_curves.discard if item.checkState() == Qt.CheckState.Checked else self.hidden_curves.add)(key)
+        self.visibility_changed.emit()
+
+    def set_hidden_curves(self, keys: set[str]) -> None:
+        """Ripristina le curve spente (senza segnali: il ridisegno lo chiede chi chiama)."""
+        self.hidden_curves = set(keys)
+        self.table.blockSignals(True)
+        for r in range(self.table.rowCount()):
+            it = self.table.item(r, 0)
+            hidden = it.data(Qt.ItemDataRole.UserRole) in self.hidden_curves
+            it.setCheckState(Qt.CheckState.Unchecked if hidden else Qt.CheckState.Checked)
+        self.table.blockSignals(False)
+
     def set_curve_visible(self, key: str, on: bool) -> None:
         """Accende o spegne una curva (stessa spunta della tabella: il grafico si ridisegna da solo)."""
         for r in range(self.table.rowCount()):
@@ -180,14 +198,14 @@ class AnalysisPanel(QWidget):
                 if self.table.item(r, 0).checkState() == Qt.CheckState.Checked}
 
     def set_result(self, colors: dict[str, str], summary: dict[str, Extremes | None],
-                   keep: set[str] | None = None, series: dict | None = None) -> None:
+                   series: dict | None = None) -> None:
         self.table.blockSignals(True)
         self.table.setRowCount(len(colors))
         for r, (k, color) in enumerate(colors.items()):
             name = QTableWidgetItem(k)
             name.setData(Qt.ItemDataRole.UserRole, k)
             name.setFlags(Qt.ItemFlag.ItemIsUserCheckable | Qt.ItemFlag.ItemIsEnabled)
-            name.setCheckState(Qt.CheckState.Checked if keep is None or k in keep else Qt.CheckState.Unchecked)
+            name.setCheckState(Qt.CheckState.Unchecked if k in self.hidden_curves else Qt.CheckState.Checked)
             name.setForeground(QColor(color))
             e = summary.get(k)
             cells = [name, QTableWidgetItem("—"),

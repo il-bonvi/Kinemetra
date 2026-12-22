@@ -1,5 +1,7 @@
 """Scheda Correggi: spostare, confermare, nascondere, interpolare, annullare; salvataggio accanto al video."""
 
+import json
+
 import numpy as np
 import pytest
 from conftest import needs_ffmpeg
@@ -7,6 +9,7 @@ from test_analysis import _open, _wait, win  # noqa: F401  (win è una fixture)
 
 from kinemetra.corrections import AUTO, CONFIRMED, CORRECTED, corrections_path, load_corrections
 from kinemetra.pose.skeleton import INDEX
+from kinemetra.ui.appearance_link import load_look, look_path
 
 ANKLE = INDEX["l_ankle"]
 
@@ -203,3 +206,18 @@ def test_fill_interval_many_points_single_undo(win, clip):  # noqa: F811
         assert all(cr.corr.point(f, name) == pytest.approx((70.0 + k, 100.0 + k), abs=0.01) for f in range(4, 11))
     cr.undo()                                                   # un solo annulla per i tre punti
     assert all(cr.corr.point(7, n) is None and cr.corr.point(10, n) is not None for n in names)
+
+
+@needs_ffmpeg
+def test_hidden_curves_are_saved_with_the_video(win, clip):  # noqa: F811
+    _analyzed(win, clip)
+    panel, path = win.analysis_panel, look_path(win.working)
+    key = sorted(panel.visible_keys())[0]
+    panel.set_curve_visible(key, False)
+    assert json.loads(path.read_text(encoding="utf-8"))["hidden_curves"] == [key]
+    panel.set_hidden_curves(set())                  # come dopo un altro video
+    load_look(win)
+    assert key not in panel.visible_keys() and panel.hidden_curves == {key}
+    win.analysis.recompute()                        # anche ricalcolando resta spenta
+    assert key not in panel.visible_keys()
+    assert json.loads(path.read_text(encoding="utf-8"))["hidden_curves"] == [key]

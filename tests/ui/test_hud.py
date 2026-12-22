@@ -77,7 +77,7 @@ def test_sparkline_reduce_and_column(win):  # noqa: F811
     r = reduce(v)
     assert len(r) == 80 and abs(np.nanmax(r) - 1) < 0.1
     assert len(reduce(np.arange(10.0))) == 10
-    win.analysis_panel.set_result({"ginocchio": "#ff0000"}, {}, None, {"ginocchio": v})
+    win.analysis_panel.set_result({"ginocchio": "#ff0000"}, {}, {"ginocchio": v})
     t = win.analysis_panel.table
     assert t.columnCount() == 5 and t.item(0, 4).data(SERIES) is not None
 
@@ -133,7 +133,7 @@ def test_graph_legend_toggles_curves(win):  # noqa: F811
     from PySide6.QtTest import QTest
     v = {"ginocchio": np.arange(10.0), "anca": np.arange(10.0)}
     un = {k: np.zeros(10, bool) for k in v}
-    win.analysis_panel.set_result(win.graph.colors(list(v)), {}, None, v)
+    win.analysis_panel.set_result(win.graph.colors(list(v)), {}, v)
     win.graph.set_data(v, un, 25.0, {"ginocchio", "anca"})
     assert len(win.graph.curve_legend._chips) == 2
     win.graph.curve_legend._chips[0].click()
@@ -145,7 +145,7 @@ def test_graph_toggle_and_angle_toggles_in_appearance(win):  # noqa: F811
     import numpy as np
     from PySide6.QtTest import QTest
     v = {"busto": np.arange(10.0), "ginocchio": np.arange(10.0)}
-    win.analysis_panel.set_result(win.graph.colors(list(v)), {}, None, v)
+    win.analysis_panel.set_result(win.graph.colors(list(v)), {}, v)
     win.graph.set_data(v, {k: np.zeros(10, bool) for k in v}, 25.0, set(v))
     assert len(win.appearance.angle_toggles._chips) == 2           # la lista è in Aspetto
     win.appearance.angle_toggles._chips[0].click()

@@ -1,4 +1,5 @@
-"""Collega la scheda Aspetto alla finestra: ridisegno, intervalli del lato lontano, salvataggio per video."""
+"""Collega la scheda Aspetto alla finestra: ridisegno, intervalli del lato lontano, salvataggio per video
+(aspetto e curve spente del grafico)."""
 
 from __future__ import annotations
 
@@ -20,6 +21,7 @@ def connect_appearance(win) -> None:
     ap.changed.connect(win.analysis.redraw_overlay)
     win.analysis.angle_keys.connect(ap.lists.set_angles)
     ap.changed.connect(lambda: save_look(win))
+    win.analysis_panel.visibility_changed.connect(lambda: save_look(win))
     ap.add_range_requested.connect(lambda: add_range(win))
     ap.view_requested.connect(win.transport.set_view)
     win.view.element_clicked.connect(lambda kind, key, pos: open_element_dialog(win, kind, key, pos))
@@ -39,7 +41,9 @@ def save_look(win) -> None:
     if win.working is None:
         return
     try:
-        look_path(win.working).write_text(json.dumps(win.appearance.style().to_dict()), encoding="utf-8")
+        data = win.appearance.style().to_dict()
+        data["hidden_curves"] = sorted(win.analysis_panel.hidden_curves)
+        look_path(win.working).write_text(json.dumps(data), encoding="utf-8")
     except OSError:
         pass
 
@@ -52,7 +56,11 @@ def load_look(win) -> None:
         win.appearance.set_style(replace(win.appearance.style(), far_ranges=()))  # gli intervalli sono del video
         return
     try:
-        st = OverlayStyle.from_dict(json.loads(p.read_text(encoding="utf-8")))
+        data = json.loads(p.read_text(encoding="utf-8"))
+        st = OverlayStyle.from_dict(data)
+        if "hidden_curves" in data:       # prima dello stile: applicarlo riscrive il file
+            win.analysis_panel.set_hidden_curves({str(k) for k in data["hidden_curves"]})
         win.appearance.set_style(st)
+        win.analysis.redraw_curves()
     except Exception:             # file di aspetto rovinato o di un'altra versione: si ignora
         win.statusBar().showMessage("Impostazioni di aspetto di questo video non leggibili: uso quelle attuali.")
