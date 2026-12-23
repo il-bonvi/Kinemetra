@@ -78,6 +78,7 @@ def build_menus(win) -> None:
     act(rp, "Ripetizione precedente", [",", "PgUp"], lambda: win.reps.step(-1))
     act(rp, "Ripetizione successiva", [".", "PgDown"], lambda: win.reps.step(1))
     act(rp, "Ripeti la ripetizione corrente", ["Shift+L"], win.reps.toggle_loop)
+    act(rp, "Punto chiave: metti o togli", ["F"], win.reps.toggle_key)
     act(rp, "Elimina la ripetizione corrente", ["Shift+Delete"], win.reps.remove)
     a = win.menuBar().addMenu("&Analisi")
     win.room_menus["video"].append(a)

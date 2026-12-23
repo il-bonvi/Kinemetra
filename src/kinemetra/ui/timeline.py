@@ -15,6 +15,8 @@ class Timeline(QWidget):
     seek_requested = Signal(int)
     rep_edge_moved = Signal(int, str, int)   # rep, "start" | "end", frame richiesto
     rep_edge_released = Signal()
+    key_moved = Signal(int, int)             # punto chiave, frame richiesto
+    key_released = Signal()
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
@@ -32,6 +34,7 @@ class Timeline(QWidget):
         self._rep: int | None = None
         self._grab: tuple[int, str] | None = None     # bordo di rep preso col mouse
         self._grab_x, self._dragged = 0.0, False
+        self._key: int | None = None                  # punto chiave preso col mouse
         self.setMouseTracking(True)                   # cursore ↔ passando sui bordi
 
     def set_length(self, n: int) -> None:
@@ -106,7 +109,7 @@ class Timeline(QWidget):
                 p.fillRect(QRectF(self._x(f), t.top() + 1, max(2.0, self._x(f + 1) - self._x(f)), 7), color)
         p.setPen(QPen(_KEY, 2))
         p.setBrush(_KEY)
-        for k in self._keys:  # punti chiave del confronto
+        for k in self._keys:  # punti chiave
             x = self._x(k + 0.5)
             p.drawLine(QPointF(x, t.top()), QPointF(x, t.bottom()))
             p.drawPolygon(QPolygonF([QPointF(x - 4, t.bottom() + 6), QPointF(x, t.bottom() + 1),
@@ -164,7 +167,21 @@ class Timeline(QWidget):
         _x, i, edge = min(near, key=lambda c: abs(c[0] - x))
         return i, edge
 
+    def _key_at(self, pos) -> int | None:
+        """Punto chiave a meno di 5 pixel (anche sul triangolo sotto la barra)."""
+        t = self._track()
+        if self._n <= 0 or not t.top() <= pos.y() <= t.bottom() + 8:
+            return None
+        near = [(abs(self._x(k + 0.5) - pos.x()), i) for i, k in enumerate(self._keys)]
+        d, i = min(near, default=(99.0, 0))
+        return i if d <= 5 else None
+
     def mousePressEvent(self, e) -> None:
+        self._key = self._key_at(e.position()) if e.button() == Qt.MouseButton.LeftButton else None
+        if self._key is not None:                       # clic: va al suo frame; poi si trascina
+            self._grab, self._grab_x, self._dragged = None, e.position().x(), False
+            self.seek_requested.emit(self._keys[self._key])
+            return
         self._grab = self._edge_at(e.position()) if e.button() == Qt.MouseButton.LeftButton else None
         if self._grab is None:
             self._seek_to(e.position().x())
@@ -176,10 +193,14 @@ class Timeline(QWidget):
     def mouseMoveEvent(self, e) -> None:
         x = e.position().x()
         if not e.buttons() & Qt.MouseButton.LeftButton:
-            if self._edge_at(e.position()):
+            if self._key_at(e.position()) is not None or self._edge_at(e.position()):
                 self.setCursor(Qt.CursorShape.SizeHorCursor)
             else:
                 self.unsetCursor()
+        elif self._key is not None:
+            if self._dragged or abs(x - self._grab_x) > 3:
+                self._dragged = True
+                self.key_moved.emit(self._key, self._frame_at(x))
         elif self._grab is None:
             self._seek_to(x)
         elif self._dragged or abs(x - self._grab_x) > 3:  # un tremolio nel clic non sposta il bordo
@@ -190,7 +211,9 @@ class Timeline(QWidget):
     def mouseReleaseEvent(self, _e) -> None:
         if self._grab is not None and self._dragged:
             self.rep_edge_released.emit()
-        self._grab = None
+        if self._key is not None and self._dragged:
+            self.key_released.emit()
+        self._grab = self._key = None
 
     def wheelEvent(self, e) -> None:
         step = 10 if e.modifiers() & Qt.KeyboardModifier.ShiftModifier else 1

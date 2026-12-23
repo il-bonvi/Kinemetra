@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 
 from PySide6.QtCore import Qt, Signal
@@ -105,5 +106,7 @@ class DuelSlot(QFrame):
         if self.full is None:
             return None
         if self.rep is None:
-            return self.full
-        return rep_lift(self.full, self.reps[self.rep], f"{self.full.label} · rep {self.rep + 1}")
+            lift = self.full
+        else:
+            lift = rep_lift(self.full, self.reps[self.rep], f"{self.full.label} · rep {self.rep + 1}")
+        return replace(lift, keys=self.reps.keys_in(lift.start, lift.end))

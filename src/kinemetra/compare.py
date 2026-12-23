@@ -127,13 +127,19 @@ class Aligned:
         return np.gradient(curve, self.x) if normalized and self.mode != "real" else real
 
 
+def key_reference(a: Lift, b: Lift) -> np.ndarray:
+    """Posizione (0-100 %) di inizio, punti chiave e fine: ogni fase dura la media delle due."""
+    if len(a.keys) != len(b.keys):
+        raise ValueError(f"Numero di punti chiave diverso: {a.label} {len(a.keys)}, "
+                         f"{b.label} {len(b.keys)}.")
+    d = (np.diff(a.anchors()) / a.fps + np.diff(b.anchors()) / b.fps) / 2
+    return np.concatenate([[0.0], np.cumsum(d) / d.sum() * 100])
+
+
 def timing(a: Lift, b: Lift, mode: str) -> tuple[np.ndarray, np.ndarray, np.ndarray, list[float], str]:
     """Asse comune e, per ogni sua posizione, il frame (frazionario) di A e di B."""
     if mode not in MODES:
         raise ValueError(f"Modo di allineamento sconosciuto: {mode}")
-    if mode == "keys" and len(a.keys) != len(b.keys):
-        raise ValueError(f"Numero di punti chiave diverso: {a.label} {len(a.keys)}, "
-                         f"{b.label} {len(b.keys)}.")
     if mode == "real":
         total = max(a.duration, b.duration)
         x = np.linspace(0, total, N_SAMPLES)
@@ -144,9 +150,7 @@ def timing(a: Lift, b: Lift, mode: str) -> tuple[np.ndarray, np.ndarray, np.ndar
     if mode == "linear":
         aa, ab, ref = [a.start, a.end], [b.start, b.end], np.array([0.0, 100.0])
     else:
-        aa, ab = a.anchors(), b.anchors()
-        d = (np.diff(aa) / a.fps + np.diff(ab) / b.fps) / 2
-        ref = np.concatenate([[0.0], np.cumsum(d) / d.sum() * 100])
+        aa, ab, ref = a.anchors(), b.anchors(), key_reference(a, b)
     return x, np.interp(x, ref, aa), np.interp(x, ref, ab), [float(v) for v in ref], "alzata (%)"
 
 

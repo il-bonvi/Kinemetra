@@ -46,6 +46,8 @@ def test_dal_video_alla_stanza_affiancati_e_sovrapposti(win, clip):  # noqa: F81
     assert win.stack.currentWidget() is room and a.rep == 1 and (a.lift().start, a.lift().end) == (25, 45)
     assert [c.text() for c in a.chips] == ["Video intero", "Rep 1", "Rep 2"]
     assert b.lift() is None and room.clock.n == 21
+    assert room.real_chip.isChecked() and room.mode == "real"      # di default niente normalizzazione
+    room.pct_chip.setChecked(True)
     room.load(b, str(win.working))
     _load_done(room)
     assert b.rep == 0 and room.clock.n == 21
@@ -63,8 +65,38 @@ def test_dal_video_alla_stanza_affiancati_e_sovrapposti(win, clip):  # noqa: F81
     plot.setXRange(10, 20)
     plot.recenter_btn.click()
     assert plot.viewRange()[0][0] <= 0 and plot.viewRange()[0][1] >= 99
+    metrics = room.graphs.metrics
+    head_chip = next(c for c in room.findChildren(type(room.gonio_chip)) if c.text() == "Metriche")
+    head_chip.setChecked(True)
+    assert metrics.isVisible() and metrics.table.rowCount() >= 9      # durata + 4 righe per i 2 angoli
+    assert metrics.table.item(0, 0).text() == "Durata (s)"
+    assert len(metrics.table.item(0, 1).text().split(".")[1]) == 2      # secondi
+    assert len(metrics.table.item(1, 1).text().split(".")[1]) == 1      # gradi
+    combo = room.graphs.quantity
+    combo.setCurrentIndex(combo.findData("vel"))
+    assert "°/s" in room.graphs.plots["knee"].getAxis("left").labelText
+    combo.setCurrentIndex(combo.findData("angle"))
+    metrics.csv.click()
+    assert len(list(win.working.parent.glob("*-rep2_vs_*-rep1.compare.csv"))) == 1
+    head_chip.setChecked(False)
     room.clock.seek(room.clock.n - 1)
     assert room.current_frames() == [45, 20]                      # fine con fine
+    win.go_home()
+    win.back_to_video()                                            # punti chiave: nel video, con F
+    for frame in (8, 35):
+        win.player.seek(frame)
+        win.reps.toggle_key()
+    assert win.timeline._keys == [8, 35] and win.working.with_suffix(".reps.json").read_text().count("35") == 1
+    win.show_duel()
+    _load_done(room)
+    room.keys_chip.setChecked(True)
+    assert room.mode == "keys" and a.lift().keys == [35] and b.lift().keys == [8]
+    room.clock.seek(round((room.clock.n - 1) * 0.5))
+    assert "%" in room.time.text() and room.graphs.metrics.table.rowCount() >= 11     # anche le fasi
+    room.find_keys("knee", "min")
+    assert room.graphs.find.isEnabled()
+    room.pct_chip.setChecked(True)
+    room.clock.seek(room.clock.n - 1)
     room.over_chip.setChecked(True)
     QApplication.processEvents()
     assert room.canvas.isVisible() and not a.pages.isVisible() and len(room.canvas.poses) == 2

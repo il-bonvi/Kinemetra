@@ -1,20 +1,34 @@
-"""Angoli del Confronto: quali guardare, un grafico per angolo (A e B) e i goniometri sul video."""
+"""Angoli del Confronto: quali guardare, un grafico per angolo (A e B), metriche e goniometri sul video."""
 
 from __future__ import annotations
 
 import numpy as np
-from PySide6.QtCore import QSettings, Signal
-from PySide6.QtWidgets import QGridLayout, QLabel, QVBoxLayout, QWidget
+from PySide6.QtCore import QSettings, Qt, Signal
+from PySide6.QtWidgets import QComboBox, QGridLayout, QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
 import pyqtgraph as pg
 
 from kinemetra.compare import Aligned, Lift
 from kinemetra.ui.angle_overlay import AngleLabel
 from kinemetra.ui.compare_plot import ComparePlot
+from kinemetra.ui.duel_metrics import DuelMetrics
 from kinemetra.ui.graph import PALETTE
 from kinemetra.ui.graph_legend import ChipRow
+from kinemetra.ui.kit import Button
 
 PER_ROW = 3
+TALL = 270              # con le metriche aperte la parte sotto si allarga: la tabella deve leggersi
+QUANTITIES = (("Angolo (°)", "angle"), ("Velocità angolare (°/s)", "vel"),
+              ("Velocità per 1 % di alzata", "norm"))
+
+
+def curves(al: Aligned, key: str, quantity: str) -> tuple[np.ndarray, np.ndarray, str]:
+    """Le curve di A e B per la grandezza scelta, con il titolo dell'asse."""
+    if quantity == "angle":
+        return al.a[key], al.b[key], f"{key} (°)"
+    norm = quantity == "norm" and al.mode != "real"          # in tempo reale non c'e' percentuale
+    a, b = (al.velocity(c, v, norm) for c, v in ((al.a[key], al.va[key]), (al.b[key], al.vb[key])))
+    return a, b, f"{key} ({'°/%' if norm else '°/s'})"
 
 
 def _settings() -> QSettings:
@@ -39,6 +53,7 @@ def angle_labels(lift: Lift, frame: int, keys: list[str], colors: dict[str, str]
 
 class DuelGraphs(QWidget):
     selection_changed = Signal()
+    keys_requested = Signal()
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
@@ -56,17 +71,46 @@ class DuelGraphs(QWidget):
         self._none.setObjectName("Muted")
         self._grid = QGridLayout()
         self._grid.setSpacing(6)
-        lay = QVBoxLayout(self)
+        self.quantity = QComboBox()
+        for text, data in QUANTITIES:
+            self.quantity.addItem(text, data)
+        self.quantity.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.quantity.setCurrentIndex(max(0, self.quantity.findData(str(_settings().value("duel/quantity", "angle")))))
+        self.quantity.currentIndexChanged.connect(self._quantity)
+        top = QHBoxLayout()
+        top.addWidget(self.chips, 1)
+        self.find = Button("Trova punti chiave ▾", "secondary",
+                           tip="Dal minimo o massimo di un angolo, in A e in B (salvati nei video)")
+        self.find.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.find.clicked.connect(lambda _c=False: self.keys_requested.emit())
+        top.addWidget(self.find, 0, Qt.AlignmentFlag.AlignTop)
+        top.addWidget(self.quantity, 0, Qt.AlignmentFlag.AlignTop)
+        self.metrics = DuelMetrics()
+        shown = _settings().value("duel/metrics", False, type=bool)
+        self.metrics.setVisible(shown)
+        self.setMinimumHeight(TALL if shown else 0)
+        left = QVBoxLayout()
+        left.addLayout(top)
+        left.addWidget(self._none)
+        left.addLayout(self._grid, 1)
+        left.addStretch(0)
+        lay = QHBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
-        lay.addWidget(self.chips)
-        lay.addWidget(self._none)
-        lay.addLayout(self._grid, 1)
-        lay.addStretch(0)
+        lay.addLayout(left, 1)
+        lay.addWidget(self.metrics)
+        self._lifts: tuple[Lift, Lift] | None = None
 
     def visible_keys(self) -> list[str]:
         return [k for k in self._keys if k in self._chosen]
 
-    def set_data(self, aligned: Aligned | None, label_a: str = "", label_b: str = "") -> None:
+    def set_metrics_shown(self, on: bool) -> None:
+        _settings().setValue("duel/metrics", on)
+        self.metrics.setVisible(on)
+        self.setMinimumHeight(TALL if on else 0)
+
+    def set_data(self, aligned: Aligned | None, label_a: str = "", label_b: str = "",
+                 lifts: tuple[Lift, Lift] | None = None) -> None:
+        self._lifts = lifts
         self._data = None if aligned is None else (aligned, label_a, label_b)
         keys = [] if aligned is None else aligned.keys
         if keys != self._keys:
@@ -88,6 +132,10 @@ class DuelGraphs(QWidget):
         self._draw()
         self.selection_changed.emit()
 
+    def _quantity(self, _index: int) -> None:
+        _settings().setValue("duel/quantity", self.quantity.currentData())
+        self._draw()
+
     def _draw(self) -> None:
         shown = self.visible_keys()
         if list(self.plots) != shown:                    # griglia nuova solo se cambia la scelta
@@ -106,11 +154,14 @@ class DuelGraphs(QWidget):
                 self.plots[key] = plot
                 self._cursors.append(line)
         self._none.setVisible(bool(self._keys) and not shown)
+        if self._lifts is not None:
+            self.metrics.set_lifts(*self._lifts, shown)
         if self._data is None:
             return
         al, label_a, label_b = self._data
         for key, plot in self.plots.items():
-            plot.set_curves(al.x, al.a[key], al.b[key], al.unreliable_a[key], al.unreliable_b[key],
-                            label_a, label_b, al.xlabel, f"{key} (°)", al.bounds, False)
-            plot.setLabel("left", f"{key} (°)", color=self.colors[key])     # stesso colore del goniometro
+            a, b, ylabel = curves(al, key, self.quantity.currentData())
+            plot.set_curves(al.x, a, b, al.unreliable_a[key], al.unreliable_b[key],
+                            label_a, label_b, al.xlabel, ylabel, al.bounds, al.mode == "keys")
+            plot.setLabel("left", ylabel, color=self.colors[key])     # stesso colore del goniometro
         self.set_position(self._pos)

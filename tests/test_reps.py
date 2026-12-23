@@ -3,6 +3,18 @@ import pytest
 from kinemetra.reps import RepList, load_reps, reps_path, save_reps
 
 
+def test_punti_chiave_salvati_con_le_rep(tmp_path):
+    video = tmp_path / "x.kinemetra.mp4"
+    r = RepList()
+    r.add(10, 50)
+    assert r.toggle_key(30) and r.toggle_key(20) and not r.toggle_key(20)
+    r.toggle_key(40)
+    assert r.move_key(0, 45, 100) == 39 and r.keys_in(10, 50) == [39, 40]
+    r.set_keys_in(10, 50, [25])
+    save_reps(video, r)
+    assert load_reps(video, 100).keys == [25] and load_reps(video, 20).keys == []
+
+
 def test_add_ordine_confine_e_sovrapposizione():
     r = RepList()
     r.add(50, 90)

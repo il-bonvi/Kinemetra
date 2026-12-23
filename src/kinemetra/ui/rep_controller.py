@@ -19,6 +19,9 @@ class RepController:
         bar.mark.connect(self.mark)
         bar.remove.connect(self.remove)
         bar.loop_toggled.connect(self.toggle_loop)
+        bar.toggle_key.connect(self.toggle_key)
+        win.timeline.key_moved.connect(self.drag_key)
+        win.timeline.key_released.connect(self._save)
         bar.set_in.connect(win.set_in)
         bar.set_out.connect(win.set_out)
         win.timeline.rep_edge_moved.connect(self.drag_edge)
@@ -84,6 +87,21 @@ class RepController:
         self._show(i)
         self.win._refresh()
 
+    def toggle_key(self) -> None:
+        if self.video is None or not self.win.player.loaded:
+            return
+        on = self.reps.toggle_key(self.win.player.index)
+        self._save()
+        self._show(self.current)
+        self._say("Punto chiave " + ("messo" if on else "tolto") + f" ({len(self.reps.keys)} nel video).")
+
+    def drag_key(self, i: int, frame: int) -> None:
+        """Punto chiave trascinato sulla timeline: il video mostra il frame; si salva al rilascio."""
+        p = self.win.player
+        p.pause()
+        p.seek(self.reps.move_key(i, frame, p.n_frames))
+        self._show(self.reps.at(p.index))
+
     def go(self, i: int) -> None:
         """Salta all'inizio della rep `i`; se si stava riproducendo, continua da li'."""
         if not 0 <= i < len(self.reps):
@@ -135,6 +153,7 @@ class RepController:
         self.bar.set_state(len(self.reps), current, None if rep is None else (rep.end - rep.start) / fps)
         spans = [(r.start, r.end) for r in self.reps]
         self.win.timeline.set_reps(spans, current)
+        self.win.timeline.set_keys(self.reps.keys)
         self.win.graph.set_reps(spans)
 
     def _save(self) -> None:

@@ -22,6 +22,7 @@ class RepBar(QWidget):
     mark = Signal()
     remove = Signal()
     loop_toggled = Signal()
+    toggle_key = Signal()
     set_in = Signal()
     set_out = Signal()
 
@@ -63,6 +64,10 @@ class RepBar(QWidget):
         lay.addStretch(1)
         start = _button("Inizio [I]", "secondary", "Segna l'inizio sul frame corrente", self.set_in.emit)
         end = _button("Fine [O]", "secondary", "Segna la fine sul frame corrente", self.set_out.emit)
+        key = _button("Chiave [F]", "secondary",
+                      "Punto chiave (fondo, lockout...) sul frame corrente, o lo toglie: serve al Confronto",
+                      self.toggle_key.emit)
+        lay.addWidget(key)
         lay.addWidget(start)
         lay.addWidget(end)
         lay.addWidget(add)

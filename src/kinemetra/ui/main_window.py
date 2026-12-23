@@ -84,6 +84,7 @@ class MainWindow(JobMixin, QMainWindow):
         self.duel = DuelRoom(self.analysis_panel.params, lambda t: self.statusBar().showMessage(t),
                              lambda: self.appearance.style())
         self.duel.look_changed.connect(self._look_changed)
+        self.duel.keys_changed.connect(self._keys_changed)
         self.stack = FadeStack()                      # le stanze: Libreria, Editor, Confronto
         self.stack.addWidget(self.library)
         self.stack.addWidget(self.editor)
@@ -223,6 +224,11 @@ class MainWindow(JobMixin, QMainWindow):
         """Il Confronto ha tolto o rimesso segmenti del video aperto: l'editor li rilegge."""
         if self.working is not None and Path(video) == Path(self.working):
             link.load_look(self)
+
+    def _keys_changed(self, video) -> None:
+        """Il Confronto ha messo punti chiave nel video aperto: l'editor li rilegge."""
+        if self.working is not None and Path(video) == Path(self.working):
+            self.reps.set_video(self.reps.video, self.player.n_frames)
 
     def toggle_fullscreen(self) -> None:
         self.showNormal() if self.isFullScreen() else self.showFullScreen()

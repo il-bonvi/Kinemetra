@@ -10,15 +10,18 @@ from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QSlider, QSplitter, QVBoxLayout, QWidget
 
 from kinemetra.compare import align
-from kinemetra.superpose import anchor, frames_at, n_steps, pose_at, superpose
+from kinemetra.superpose import anchor, frames_at, n_steps, superpose
 from kinemetra.ui.compare_plot import COLOR_A, COLOR_B
-from kinemetra.ui.duel_canvas import Pose, SkeletonCanvas
+from kinemetra.ui.duel_canvas import SkeletonCanvas
 from kinemetra.ui.duel_clock import Clock
-from kinemetra.ui.duel_graphs import DuelGraphs, angle_labels
+from kinemetra.ui.duel_draw import draw_overlay, draw_views
+from kinemetra.ui.duel_graphs import DuelGraphs
 from kinemetra.ui.duel_header import DuelHeader, chip
+from kinemetra.ui.duel_keys import find_keys, keys_menu, keys_note
 from kinemetra.ui.duel_loader import DuelLoader
+from kinemetra.ui.duel_metrics import export_comparison
 from kinemetra.ui.duel_picker import Choice
-from kinemetra.ui.duel_skeleton import DuelSkeleton, angle_shown
+from kinemetra.ui.duel_skeleton import DuelSkeleton
 from kinemetra.ui.duel_slot import DuelSlot
 from kinemetra.ui.overlay_style import OverlayStyle
 from kinemetra.ui.transport import TransportBar
@@ -26,6 +29,7 @@ from kinemetra.ui.transport import TransportBar
 
 class DuelRoom(QWidget):
     look_changed = Signal(object)        # video di lavoro di cui sono cambiati i segmenti mostrati
+    keys_changed = Signal(object)        # video di lavoro di cui sono cambiati i punti chiave
 
     def __init__(self, params: Callable[[], dict], say: Callable[[str], None],
                  look: Callable[[], OverlayStyle] = OverlayStyle, parent=None) -> None:
@@ -42,11 +46,13 @@ class DuelRoom(QWidget):
         self._shown: dict[DuelSlot, int] = {}            # frame mostrato per lato
         self._origins: list = [None, None]
         self._pair = None                                # (alzata A, alzata B) confrontabili
+        self._menu = None
         self._aligned = None
 
         head = DuelHeader()
         self.side_chip, self.over_chip, self.pct_chip, self.real_chip = (
             head.side_chip, head.over_chip, head.pct_chip, head.real_chip)
+        self.keys_chip = head.keys_chip
         self.video_chip, self.far_chip, self.gonio_chip = head.video_chip, head.far_chip, head.gonio_chip
         self.skeleton_btn = head.skeleton_btn
         self.skeleton_btn.clicked.connect(lambda _c=False: self._skeleton_menu())
@@ -71,6 +77,9 @@ class DuelRoom(QWidget):
         self.loop_chip.toggled.connect(lambda on: setattr(self.clock, "loop", on))
         self.graphs = DuelGraphs()
         self.graphs.selection_changed.connect(self._redraw)
+        self.graphs.keys_requested.connect(self._keys_menu)
+        head.metrics_chip.toggled.connect(self.graphs.set_metrics_shown)
+        self.graphs.metrics.export_requested.connect(self.export_csv)
 
         media = QWidget()
         ml = QVBoxLayout(media)
@@ -105,6 +114,8 @@ class DuelRoom(QWidget):
                 lambda kind, key, pos, slot=s: self.skeleton.show_hits([(slot.tag, slot.path, kind, key)], pos))
         self.side_chip.toggled.connect(lambda _on: self.refresh())
         self.pct_chip.toggled.connect(lambda _on: self.refresh())
+        self.real_chip.toggled.connect(lambda _on: self.refresh())
+        self.keys_chip.toggled.connect(lambda _on: self.refresh())
         self.video_chip.toggled.connect(lambda on: self._option("video", on))
         self.gonio_chip.toggled.connect(lambda on: self._option("gonio", on))
         self.far_chip.toggled.connect(lambda _on: self._redraw())
@@ -121,6 +132,9 @@ class DuelRoom(QWidget):
 
     @property
     def mode(self) -> str:
+        """Come si allineano i tempi (per punti chiave solo se A e B ne hanno lo stesso numero)."""
+        if self.keys_chip.isChecked() and self._pair is not None and not keys_note(*self._pair):
+            return "keys"
         return "real" if self.real_chip.isChecked() else "linear"
 
     @property
@@ -166,6 +180,31 @@ class DuelRoom(QWidget):
         videos = [(s.tag, s.path) for s in self.slots if s.path is not None]
         self.skeleton.show_parts(videos, self.skeleton_btn.mapToGlobal(self.skeleton_btn.rect().bottomLeft()))
 
+    def _keys_menu(self) -> None:
+        if self._aligned is None:
+            return
+        angles = self.graphs.visible_keys() or self._aligned.keys
+        self._menu = keys_menu(angles, self.find_keys, self)
+        self._menu.popup(self.graphs.find.mapToGlobal(self.graphs.find.rect().topLeft()))
+
+    def find_keys(self, angle: str, polarity: str) -> None:
+        targets = [(s.path, s.lift()) for s in self.slots if s.lift() is not None]
+        try:
+            saved, missing = find_keys(targets, angle, polarity)
+        except (OSError, ValueError) as exc:
+            self.say(f"Punti chiave non salvati: {exc}")
+            return
+        for video, keys in saved.items():
+            for s in self.slots:
+                if s.path == video:
+                    s.reps.keys = list(keys)
+            self.keys_changed.emit(video)
+        if saved:
+            self.keys_chip.setChecked(True)
+        self.refresh()
+        if missing:
+            self.say(f"Nessun estremo evidente di {angle} in {missing} alzata/e: segnalo a mano (F nel video).")
+
     def _canvas_clicked(self, found: list, pos) -> None:
         shown = [s for s, lift in zip(self.slots, self._pair or ()) if lift is not None]
         self.skeleton.show_hits([(shown[n].tag, shown[n].path, kind, key) for n, kind, key in found], pos)
@@ -185,6 +224,8 @@ class DuelRoom(QWidget):
                 self._origins = [anchor(a), anchor(b)]
                 self.canvas.set_box(superpose(a, b, "linear").box())
                 self._pair = (a, b)
+                if self.keys_chip.isChecked() and keys_note(a, b):
+                    self.say(keys_note(a, b))
             except ValueError as exc:
                 self.say(str(exc))
                 over = False
@@ -222,9 +263,18 @@ class DuelRoom(QWidget):
         if self._aligned is None:
             self.graphs.set_data(None)
         else:
-            self.graphs.set_data(self._aligned, a.label, b.label)
+            self.graphs.set_data(self._aligned, a.label, b.label, self._pair)
             self.graphs.set_position(self.clock.pos)
         self.graphs.setVisible(self._aligned is not None)
+
+    def export_csv(self) -> None:
+        if self._aligned is None:
+            return
+        a, b = self.slots
+        try:
+            self.say(f"CSV salvato: {export_comparison(self._aligned, (a.path, a.rep), (b.path, b.rep))}")
+        except OSError as exc:
+            self.say(f"CSV non salvato: {exc}")
 
     def _option(self, name: str, on: bool) -> None:
         QSettings("Kinemetra", "Kinemetra").setValue(f"duel/{name}", on)
@@ -256,50 +306,12 @@ class DuelRoom(QWidget):
             return
         parts = [f"{s.tag} {(f - lift.start) / lift.fps:.2f} s" for s, lift, f in zip(self.slots, lifts, frames)
                  if lift is not None]
-        pct = f"{self.clock.pos * 100:.0f} %  ·  " if self.mode == "linear" else ""
+        pct = f"{self.clock.pos * 100:.0f} %  ·  " if self.mode != "real" else ""
         self.time.setText(pct + "  ".join(parts))
         if self.overlaid and self._pair is not None:
-            self._draw_overlay(frames)
+            draw_overlay(self, frames)
         else:
-            self._draw_views(lifts, frames)
-
-    def _draw_overlay(self, frames) -> None:
-        a, b = self._pair
-        mirror = a.facing * b.facing < 0
-        poses = []
-        for slot, lift, f, origin, flip in zip(self.slots, (a, b), frames, self._origins, (False, mirror)):
-            xy, bad = pose_at(lift, f, origin, flip)
-            poses.append(Pose(xy, bad, slot.color, lift.side, self._style(slot, lift)))
-        self.canvas.both = self.far_chip.isChecked()
-        self.canvas.set_poses(poses)
-
-    def _draw_views(self, lifts, frames) -> None:
-        mode = "video" if self.video_chip.isChecked() else "black"
-        both = self.far_chip.isChecked()
-        for slot, lift, f in zip(self.slots, lifts, frames):
-            if lift is None:
-                continue
-            index = int(round(f))
-            if self._shown.get(slot) != index:
-                image = self.loader.read(slot, index)
-                if image is None:
-                    continue
-                self._shown[slot] = index
-                slot.view.set_frame(image)
-                slot.view.set_skeleton(lift.points[index], lift.bad[index])
-            style = self._style(slot, lift)
-            if slot.view.style != style:
-                slot.view.set_style(style)
-            if slot.view.view_mode != mode:
-                slot.view.set_view_mode(mode)
-            angles = []
-            if self.gonio_chip.isChecked():
-                keys = [k for k in self.graphs.visible_keys() if angle_shown(style, lift, k)]
-                angles = angle_labels(lift, index, keys, self.graphs.colors)
-            slot.view.set_angles(angles)
-
-    def _style(self, slot: DuelSlot, lift) -> OverlayStyle:
-        return self.skeleton.style(slot.path, slot.color, None if self.far_chip.isChecked() else lift.side)
+            draw_views(self, lifts, frames)
 
     def close_videos(self) -> None:
         self.clock.pause()

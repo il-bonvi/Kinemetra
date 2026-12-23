@@ -11,7 +11,7 @@ from dataclasses import dataclass, replace
 
 import numpy as np
 
-from kinemetra.compare import Lift, timing
+from kinemetra.compare import Lift, key_reference, timing
 from kinemetra.pose.skeleton import INDEX
 from kinemetra.reps import Rep
 
@@ -102,6 +102,9 @@ def frames_at(a: Lift, b: Lift, pos: float, mode: str = "linear") -> tuple[float
     if mode == "real":
         t = pos * max(a.duration, b.duration)
         return min(a.start + t * a.fps, a.end), min(b.start + t * b.fps, b.end)
+    if mode == "keys":
+        ref = key_reference(a, b)
+        return tuple(float(np.interp(pos * 100, ref, lift.anchors())) for lift in (a, b))
     return a.start + pos * (a.end - a.start), b.start + pos * (b.end - b.start)
 
 

@@ -1,4 +1,4 @@
-"""Ripetizioni di un video (intervalli di frame), salvate accanto al video. Senza interfaccia."""
+"""Ripetizioni (intervalli di frame) e punti chiave di un video, salvati accanto al video. Senza interfaccia."""
 
 from __future__ import annotations
 
@@ -26,6 +26,7 @@ class RepList:
 
     def __init__(self) -> None:
         self._items: list[Rep] = []
+        self.keys: list[int] = []           # punti chiave (fondo, lockout...): frame del video, in ordine
 
     def __len__(self) -> int:
         return len(self._items)
@@ -62,6 +63,27 @@ class RepList:
             self._items[i] = Rep(r.start, frame)
         return frame
 
+    def toggle_key(self, frame: int) -> bool:
+        """Mette il punto chiave sul frame, o lo toglie se c'e' gia'. True se ora c'e'."""
+        on = frame not in self.keys
+        self.keys = sorted({*self.keys, frame}) if on else [k for k in self.keys if k != frame]
+        return on
+
+    def move_key(self, i: int, frame: int, n_frames: int) -> int:
+        """Sposta il punto chiave `i` senza scavalcare i vicini. Restituisce il frame effettivo."""
+        low = self.keys[i - 1] + 1 if i > 0 else 0
+        high = self.keys[i + 1] - 1 if i + 1 < len(self.keys) else n_frames - 1
+        self.keys[i] = max(low, min(frame, high))
+        return self.keys[i]
+
+    def keys_in(self, start: int, end: int) -> list[int]:
+        """Punti chiave interni all'intervallo (estremi esclusi)."""
+        return [k for k in self.keys if start < k < end]
+
+    def set_keys_in(self, start: int, end: int, frames: list[int]) -> None:
+        """Sostituisce i punti chiave interni all'intervallo."""
+        self.keys = sorted({*(k for k in self.keys if not start < k < end), *frames})
+
     def remove(self, i: int) -> Rep:
         return self._items.pop(i)
 
@@ -85,7 +107,7 @@ class RepList:
 
 def save_reps(video: str | Path, reps: RepList) -> Path:
     path = reps_path(video)
-    data = {"version": VERSION, "reps": [[r.start, r.end] for r in reps]}
+    data = {"version": VERSION, "reps": [[r.start, r.end] for r in reps], "keys": reps.keys}
     tmp = path.with_name(path.name + ".tmp")
     tmp.write_text(json.dumps(data), encoding="utf-8")
     tmp.replace(path)
@@ -104,6 +126,8 @@ def load_reps(video: str | Path, n_frames: int | None = None) -> RepList:
         for start, end in data["reps"]:
             if n_frames is None or end < n_frames:
                 out.add(int(start), int(end))
+        out.keys = sorted({int(k) for k in data.get("keys", [])
+                           if int(k) >= 0 and (n_frames is None or int(k) < n_frames)})
     except (KeyError, TypeError, ValueError, OSError) as exc:
         raise ValueError(f"{path.name} non leggibile: {exc}") from exc
     return out

@@ -21,10 +21,11 @@ class CompareTable(QTableWidget):
 
     def set_rows(self, rows: list[tuple[str, float | None, float | None]]) -> None:
         self.setRowCount(len(rows))
-        fmt = lambda v: "—" if v is None else f"{v:.2f}"  # noqa: E731
         for r, (name, a, b) in enumerate(rows):
             diff = None if a is None or b is None else b - a
-            for c, text in enumerate([name, fmt(a), fmt(b), "—" if diff is None else f"{diff:+.2f}"]):
+            digits = 1 if "(°" in name else 2                # gradi (e °/s) con un decimale, secondi con due
+            fmt = lambda v: "—" if v is None else f"{v:.{digits}f}"  # noqa: E731
+            for c, text in enumerate([name, fmt(a), fmt(b), "—" if diff is None else f"{diff:+.{digits}f}"]):
                 item = QTableWidgetItem(text)
                 if c:
                     item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)

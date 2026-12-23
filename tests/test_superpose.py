@@ -1,10 +1,10 @@
 import numpy as np
 import pytest
 
-from kinemetra.compare import Lift
+from kinemetra.compare import Lift, key_reference
 from kinemetra.pose.skeleton import INDEX, N_POINTS
 from kinemetra.reps import Rep
-from kinemetra.superpose import anchor, rep_lift, sample, superpose
+from kinemetra.superpose import anchor, frames_at, rep_lift, sample, superpose
 
 
 def _lift(label, n, ankle, facing, fps=30.0):
@@ -43,3 +43,12 @@ def test_senza_caviglia_avvisa():
     a.points[:, INDEX["r_ankle"]] = np.nan
     with pytest.raises(ValueError):
         anchor(a)
+
+
+def test_allineamento_per_punti_chiave():
+    values = {"knee": np.zeros(100)}
+    a = Lift("A", 30.0, values, values, 0, 40, [10])
+    b = Lift("B", 30.0, values, values, 0, 60, [40])
+    x = key_reference(a, b)[1] / 100                              # il fondo di A e di B insieme
+    assert frames_at(a, b, x, "keys") == pytest.approx((10, 40))
+    assert frames_at(a, b, 1.0, "keys") == pytest.approx((40, 60))
