@@ -22,7 +22,7 @@ class DuelHeader(QHBoxLayout):
         self.over_chip = chip("Sovrapposti", "Solo scheletro, caviglie allineate")
         self.real_chip = chip("Tempo reale", "Partono insieme e ognuna dura quanto dura", True)
         self.pct_chip = chip("0–100 %", "Inizio e fine coincidono, qualunque sia la durata")
-        self.keys_chip = chip("Punti chiave", "Fondo, lockout… coincidono (si segnano nel video con F)")
+        self.keys_chip = chip("Punti chiave", "Fondo, lockout… coincidono (si segnano nel video con K)")
         for pair in ((self.side_chip, self.over_chip), (self.real_chip, self.pct_chip, self.keys_chip)):
             group = QButtonGroup(self)
             for c in pair:

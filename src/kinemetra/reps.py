@@ -26,7 +26,7 @@ class RepList:
 
     def __init__(self) -> None:
         self._items: list[Rep] = []
-        self.keys: list[int] = []           # punti chiave (fondo, lockout...): frame del video, in ordine
+        self.names: dict[int, str] = {}     # punti chiave: frame del video -> nome ("fondo", "lockout"...)
 
     def __len__(self) -> int:
         return len(self._items)
@@ -63,26 +63,35 @@ class RepList:
             self._items[i] = Rep(r.start, frame)
         return frame
 
-    def toggle_key(self, frame: int) -> bool:
-        """Mette il punto chiave sul frame, o lo toglie se c'e' gia'. True se ora c'e'."""
-        on = frame not in self.keys
-        self.keys = sorted({*self.keys, frame}) if on else [k for k in self.keys if k != frame]
-        return on
+    @property
+    def keys(self) -> list[int]:
+        return sorted(self.names)
+
+    def add_key(self, frame: int, name: str) -> None:
+        """Mette (o rinomina) il punto chiave sul frame. Nella stessa rep un nome vale una volta sola:
+        se c'era gia' altrove, si sposta qui."""
+        i = self.at(frame)
+        if i is not None or not self._items:
+            start, end = (self._items[i].start, self._items[i].end) if i is not None else (0, float("inf"))
+            for k in [k for k, n in self.names.items() if start <= k <= end and n.casefold() == name.casefold()]:
+                del self.names[k]
+        self.names[frame] = name
+
+    def remove_key(self, frame: int) -> str | None:
+        return self.names.pop(frame, None)
 
     def move_key(self, i: int, frame: int, n_frames: int) -> int:
         """Sposta il punto chiave `i` senza scavalcare i vicini. Restituisce il frame effettivo."""
-        low = self.keys[i - 1] + 1 if i > 0 else 0
-        high = self.keys[i + 1] - 1 if i + 1 < len(self.keys) else n_frames - 1
-        self.keys[i] = max(low, min(frame, high))
-        return self.keys[i]
+        keys = self.keys
+        low = keys[i - 1] + 1 if i > 0 else 0
+        high = keys[i + 1] - 1 if i + 1 < len(keys) else n_frames - 1
+        frame = max(low, min(frame, high))
+        self.names[frame] = self.names.pop(keys[i])
+        return frame
 
     def keys_in(self, start: int, end: int) -> list[int]:
         """Punti chiave interni all'intervallo (estremi esclusi)."""
         return [k for k in self.keys if start < k < end]
-
-    def set_keys_in(self, start: int, end: int, frames: list[int]) -> None:
-        """Sostituisce i punti chiave interni all'intervallo."""
-        self.keys = sorted({*(k for k in self.keys if not start < k < end), *frames})
 
     def remove(self, i: int) -> Rep:
         return self._items.pop(i)
@@ -107,7 +116,7 @@ class RepList:
 
 def save_reps(video: str | Path, reps: RepList) -> Path:
     path = reps_path(video)
-    data = {"version": VERSION, "reps": [[r.start, r.end] for r in reps], "keys": reps.keys}
+    data = {"version": VERSION, "reps": [[r.start, r.end] for r in reps], "keys": [[k, reps.names[k]] for k in reps.keys]}
     tmp = path.with_name(path.name + ".tmp")
     tmp.write_text(json.dumps(data), encoding="utf-8")
     tmp.replace(path)
@@ -126,8 +135,10 @@ def load_reps(video: str | Path, n_frames: int | None = None) -> RepList:
         for start, end in data["reps"]:
             if n_frames is None or end < n_frames:
                 out.add(int(start), int(end))
-        out.keys = sorted({int(k) for k in data.get("keys", [])
-                           if int(k) >= 0 and (n_frames is None or int(k) < n_frames)})
+        for item in data.get("keys", []):
+            frame, name = item if isinstance(item, list) else (item, "chiave")
+            if int(frame) >= 0 and (n_frames is None or int(frame) < n_frames):
+                out.names[int(frame)] = str(name)
     except (KeyError, TypeError, ValueError, OSError) as exc:
         raise ValueError(f"{path.name} non leggibile: {exc}") from exc
     return out

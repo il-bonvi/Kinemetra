@@ -11,7 +11,7 @@ Gli angoli sono 2D nel piano dell'immagine, come nel resto del programma.
 from __future__ import annotations
 
 import csv
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import numpy as np
@@ -39,6 +39,7 @@ class Lift:
     facing: int = 0                     # +1 rivolto a destra, -1 a sinistra, 0 non noto
     geom: dict = field(default_factory=dict)     # id angolo -> (tipo, punti, arco dall'estensione)
     internal: bool = True               # angoli interni (180 = estensione)
+    key_names: list[str] = field(default_factory=list)  # nomi dei punti chiave, stesso ordine di `keys`, se ne hanno
 
     @property
     def n_frames(self) -> int:
@@ -127,6 +128,23 @@ class Aligned:
         return np.gradient(curve, self.x) if normalized and self.mode != "real" else real
 
 
+def match_keys(a: Lift, b: Lift) -> tuple[Lift, Lift]:
+    """Le due alzate coi soli punti chiave che si corrispondono: stesso nome, nello stesso ordine.
+    Senza nomi restano come sono (valgono per posizione)."""
+    if not (a.key_names or b.key_names):
+        return a, b
+    ia, ib, after = [], [], 0
+    lower = [n.casefold() for n in b.key_names]
+    for i, name in enumerate(a.key_names):
+        if name.casefold() in lower[after:]:
+            j = lower.index(name.casefold(), after)
+            ia.append(i)
+            ib.append(j)
+            after = j + 1
+    return tuple(replace(lift, keys=[lift.keys[i] for i in idx], key_names=[lift.key_names[i] for i in idx])
+                 for lift, idx in ((a, ia), (b, ib)))
+
+
 def key_reference(a: Lift, b: Lift) -> np.ndarray:
     """Posizione (0-100 %) di inizio, punti chiave e fine: ogni fase dura la media delle due."""
     if len(a.keys) != len(b.keys):
@@ -178,9 +196,11 @@ def align(a: Lift, b: Lift, mode: str = "keys", keys: list[str] | None = None) -
 def lift_metrics(lift: Lift) -> dict[str, float]:
     """Durate e, per ogni angolo, minimo, massimo, escursione e velocita' angolare di picco."""
     m = {"Durata (s)": lift.duration}
+    names = ["inizio", *lift.key_names, "fine"] if len(lift.key_names) == len(lift.keys) else []
     for i, (p, q) in enumerate(zip(lift.anchors(), lift.anchors()[1:]), 1):
-        if lift.keys:
-            m[f"Fase {i} (s)"] = (q - p) / lift.fps
+        if lift.keys:                                   # con i nomi le fasi di A e B si riconoscono
+            phase = f"{names[i - 1]} → {names[i]}" if names else str(i)
+            m[f"Fase {phase} (s)"] = (q - p) / lift.fps
     sl = slice(lift.start, lift.end + 1)
     for k, v in lift.values.items():
         w = np.where(lift.unreliable[k], np.nan, v)[sl]

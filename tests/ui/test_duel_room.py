@@ -8,12 +8,16 @@ pytest.importorskip("cv2")
 pytest.importorskip("pyqtgraph")
 
 from conftest import needs_ffmpeg
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QPoint, QPointF, Qt
+from PySide6.QtGui import QWheelEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 from test_analysis import _open, _wait, win  # noqa: F401  (win è una fixture)
 
 from kinemetra.pose.skeleton import INDEX
+from kinemetra.superpose import size_ratio
+from kinemetra.ui import key_names
+from kinemetra.ui.duel_keys import apply_found
 
 
 def _load_done(room):
@@ -23,7 +27,7 @@ def _load_done(room):
 
 
 @needs_ffmpeg
-def test_dal_video_alla_stanza_affiancati_e_sovrapposti(win, clip):  # noqa: F811
+def test_dal_video_alla_stanza_affiancati_e_sovrapposti(win, clip, monkeypatch):  # noqa: F811
     _open(win, clip)
     an = win.analysis
     an.start_pick()
@@ -83,22 +87,45 @@ def test_dal_video_alla_stanza_affiancati_e_sovrapposti(win, clip):  # noqa: F81
     assert room.current_frames() == [45, 20]                      # fine con fine
     win.go_home()
     win.back_to_video()                                            # punti chiave: nel video, con F
+    monkeypatch.setattr(key_names, "ask_name", lambda parent, current: "fondo")
     for frame in (8, 35):
         win.player.seek(frame)
         win.reps.toggle_key()
-    assert win.timeline._keys == [8, 35] and win.working.with_suffix(".reps.json").read_text().count("35") == 1
+    assert win.timeline._keys == [8, 35] and win.timeline._key_names == ["fondo", "fondo"]
+    assert '[35, "fondo"]' in win.working.with_suffix(".reps.json").read_text()
+    assert not win.timeline.grab().isNull()
     win.show_duel()
     _load_done(room)
     room.keys_chip.setChecked(True)
     assert room.mode == "keys" and a.lift().keys == [35] and b.lift().keys == [8]
     room.clock.seek(round((room.clock.n - 1) * 0.5))
     assert "%" in room.time.text() and room.graphs.metrics.table.rowCount() >= 11     # anche le fasi
-    room.find_keys("knee", "min")
+    assert sorted(m[1] for m in room.slider.marks) == ["fondo", "fondo"] and not room.slider.grab().isNull()
+    apply_found(room, "knee", "min")
     assert room.graphs.find.isEnabled()
     room.pct_chip.setChecked(True)
     room.clock.seek(room.clock.n - 1)
     room.over_chip.setChecked(True)
     QApplication.processEvents()
+    assert room.size.isVisible() and not room.size_chip.isChecked() and room.size.value == 1.0
+    room.size_chip.setChecked(True)
+    assert room.size.value == pytest.approx(size_ratio(a.lift(), b.lift()), abs=0.01)
+    room.size.spin.setValue(1.3)                                  # a mano: l'automatica si spegne
+    assert room.size.value == 1.3 and not room.size_chip.isChecked()
+    head = INDEX["l_shoulder"]
+    scaled = room.canvas.poses[1].xy[head].copy()
+    room.size.slider.setValue(80)                                 # cursore e casella vanno insieme
+    assert room.size.value == 0.8 and room.canvas.poses[1].xy[head] == pytest.approx(scaled / 1.3 * 0.8, nan_ok=True)
+    wheel = QWheelEvent(QPointF(5, 5), QPointF(5, 5), QPoint(0, 0), QPoint(0, 120), Qt.MouseButton.NoButton,
+                        Qt.KeyboardModifier.NoModifier, Qt.ScrollPhase.NoScrollPhase, False)
+    QApplication.sendEvent(room.size.slider, wheel)
+    assert room.size.value == 0.81
+    room.size.spin.setValue(1.0)
+    assert room.size.slider.value() == 100
+    room.size_chip.setChecked(True)
+    room.size.one.click()                                          # Reset: 1,00 e automatica spenta
+    assert room.size.value == 1.0 and room.size.slider.value() == 100 and not room.size_chip.isChecked()
+    assert scaled == pytest.approx(room.canvas.poses[1].xy[head] * 1.3, nan_ok=True)
     assert room.canvas.isVisible() and not a.pages.isVisible() and len(room.canvas.poses) == 2
     assert not room.canvas.grab().isNull()
     room.real_chip.setChecked(True)

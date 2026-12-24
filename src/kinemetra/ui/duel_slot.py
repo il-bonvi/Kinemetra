@@ -109,4 +109,5 @@ class DuelSlot(QFrame):
             lift = self.full
         else:
             lift = rep_lift(self.full, self.reps[self.rep], f"{self.full.label} · rep {self.rep + 1}")
-        return replace(lift, keys=self.reps.keys_in(lift.start, lift.end))
+        keys = self.reps.keys_in(lift.start, lift.end)
+        return replace(lift, keys=keys, key_names=[self.reps.names[k] for k in keys])

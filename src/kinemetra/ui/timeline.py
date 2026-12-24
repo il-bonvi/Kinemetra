@@ -17,6 +17,7 @@ class Timeline(QWidget):
     rep_edge_released = Signal()
     key_moved = Signal(int, int)             # punto chiave, frame richiesto
     key_released = Signal()
+    key_rename = Signal(int)                 # doppio clic sul punto chiave
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
@@ -28,6 +29,7 @@ class Timeline(QWidget):
         self._out: int | None = None
         self._segments: list[tuple[int, int]] = []
         self._keys: list[int] = []
+        self._key_names: list[str] = []
         self._confirmed: list[int] = []
         self._pending: list[int] = []
         self._reps: list[tuple[int, int]] = []
@@ -41,7 +43,7 @@ class Timeline(QWidget):
         self._n, self._pos = n, 0
         self._in = self._out = None
         self._segments = []
-        self._keys = []
+        self._keys, self._key_names = [], []
         self._confirmed, self._pending = [], []
         self._reps, self._rep = [], None
         self.update()
@@ -56,8 +58,8 @@ class Timeline(QWidget):
         self._reps, self._rep = list(reps), current
         self.update()
 
-    def set_keys(self, keys: list[int]) -> None:
-        self._keys = list(keys)
+    def set_keys(self, keys: list[int], names: list[str] | None = None) -> None:
+        self._keys, self._key_names = list(keys), list(names or [])
         self.update()
 
     def set_position(self, i: int) -> None:
@@ -114,11 +116,23 @@ class Timeline(QWidget):
             p.drawLine(QPointF(x, t.top()), QPointF(x, t.bottom()))
             p.drawPolygon(QPolygonF([QPointF(x - 4, t.bottom() + 6), QPointF(x, t.bottom() + 1),
                                      QPointF(x + 4, t.bottom() + 6)]))
+        self._paint_key_names(p, t)
         self._marker(p, self._in, _IN, left=True)
         self._marker(p, self._out, _OUT, left=False)
         p.setPen(QPen(pal.text().color(), 2))
         x = self._x(self._pos + 0.5)
         p.drawLine(QPointF(x, t.top() - 6), QPointF(x, t.bottom() + 4))
+
+    def _paint_key_names(self, p: QPainter, t: QRectF) -> None:
+        """Il nome sopra la barra; se due si toccherebbero, il secondo si salta (resta il segno)."""
+        right = 0.0
+        p.setPen(_KEY)
+        for k, name in zip(self._keys, self._key_names):
+            w = p.fontMetrics().horizontalAdvance(name) + 2
+            x = max(0.0, min(self._x(k + 0.5) - w / 2, self.width() - w))
+            if x >= right:
+                p.drawText(QRectF(x, 0, w, t.top() - 4), Qt.AlignmentFlag.AlignCenter, name)
+                right = x + w + 6
 
     def _paint_reps(self, p: QPainter, t: QRectF) -> None:
         for i, (s, e) in enumerate(self._reps):
@@ -189,6 +203,12 @@ class Timeline(QWidget):
         self._grab_x, self._dragged = e.position().x(), False
         i, edge = self._grab                            # un clic sul bordo va al suo frame esatto
         self.seek_requested.emit(self._reps[i][0 if edge == "start" else 1])
+
+    def mouseDoubleClickEvent(self, e) -> None:
+        i = self._key_at(e.position())
+        if i is not None:
+            self._grab = self._key = None
+            self.key_rename.emit(i)
 
     def mouseMoveEvent(self, e) -> None:
         x = e.position().x()

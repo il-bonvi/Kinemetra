@@ -1,8 +1,9 @@
 """Scheletri di due alzate portati nello stesso tempo e nello stesso spazio. Senza interfaccia.
 
 Le coordinate sono i pixel del video, con l'origine sulla caviglia del lato vicino all'inizio
-dell'alzata (y verso il basso). Nessuna scala: le proporzioni restano quelle riprese. Se i due
-atleti guardano in direzioni opposte, B viene specchiato.
+dell'alzata (y verso il basso). Di norma nessuna scala: le proporzioni restano quelle riprese; a
+richiesta B si ingrandisce in modo uniforme fino alla grandezza di A (`size_ratio`). Se i due atleti
+guardano in direzioni opposte, B viene specchiato.
 """
 
 from __future__ import annotations
@@ -16,11 +17,12 @@ from kinemetra.pose.skeleton import INDEX
 from kinemetra.reps import Rep
 
 ANCHOR_FRAMES = 5       # la caviglia e' la mediana dei primi frame, per non ereditare il tremolio
+SEGMENTS = (("ankle", "knee"), ("knee", "hip"), ("hip", "shoulder"))      # tibia, coscia, busto
 
 
 def rep_lift(lift: Lift, rep: Rep, label: str | None = None) -> Lift:
     """L'alzata ristretta a una ripetizione."""
-    return replace(lift, start=rep.start, end=rep.end, keys=[], label=label or lift.label)
+    return replace(lift, start=rep.start, end=rep.end, keys=[], key_names=[], label=label or lift.label)
 
 
 def anchor(lift: Lift) -> np.ndarray:
@@ -35,6 +37,37 @@ def anchor(lift: Lift) -> np.ndarray:
     if not ok.any():
         raise ValueError(f"{lift.label}: la caviglia non si vede mai in questa alzata.")
     return np.median(pts[ok][:ANCHOR_FRAMES], axis=0)
+
+
+def body_length(lift: Lift) -> float:
+    """Tibia + coscia + busto del lato vicino, in pixel; ValueError se un segmento non si vede mai.
+
+    Di ogni segmento si prende il 90° percentile nell'alzata: fuori dal piano l'immagine lo puo'
+    solo accorciare, quindi i valori alti sono i piu' vicini alla lunghezza vera.
+    """
+    if lift.points is None:
+        raise ValueError(f"{lift.label}: mancano i punti dello scheletro.")
+    total = 0.0
+    for a, b in SEGMENTS:
+        i, j = (INDEX[f"{lift.side[0]}_{n}"] for n in (a, b))
+        pts = lift.points[lift.start:lift.end + 1]
+        length = np.linalg.norm(pts[:, j] - pts[:, i], axis=1)
+        ok = np.isfinite(length)
+        if lift.bad is not None:
+            reliable = ok & ~(lift.bad[lift.start:lift.end + 1, i] | lift.bad[lift.start:lift.end + 1, j])
+            ok = reliable if reliable.any() else ok
+        if not ok.any():
+            raise ValueError(f"{lift.label}: non si puo' misurare la grandezza (segmenti mai visibili).")
+        total += float(np.percentile(length[ok], 90))
+    return total
+
+
+def size_ratio(a: Lift, b: Lift) -> float:
+    """Fattore uniforme che porta B alla grandezza di A."""
+    la, lb = body_length(a), body_length(b)
+    if la <= 0 or lb <= 0:
+        raise ValueError("Grandezza non misurabile.")
+    return la / lb
 
 
 def sample(lift: Lift, frames: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -74,15 +107,15 @@ class Superposed:
         return float(x0), float(x1), float(y0), float(y1)
 
 
-def superpose(a: Lift, b: Lift, mode: str = "linear") -> Superposed:
-    """`mode` come in `compare.timing`: "linear" (0-100 %), "keys" o "real"."""
+def superpose(a: Lift, b: Lift, mode: str = "linear", scale: float = 1.0) -> Superposed:
+    """`mode` come in `compare.timing`: "linear" (0-100 %), "keys" o "real"; `scale` ingrandisce B."""
     a.validate()
     b.validate()
     origin_a, origin_b = anchor(a), anchor(b)
     x, fa, fb, bounds, xlabel = timing(a, b, mode)
     pa, bad_a = sample(a, fa)
     pb, bad_b = sample(b, fb)
-    pa, pb = pa - origin_a, pb - origin_b
+    pa, pb = pa - origin_a, (pb - origin_b) * scale
     mirrored = a.facing * b.facing < 0
     if mirrored:
         pb[..., 0] *= -1
@@ -108,11 +141,21 @@ def frames_at(a: Lift, b: Lift, pos: float, mode: str = "linear") -> tuple[float
     return a.start + pos * (a.end - a.start), b.start + pos * (b.end - b.start)
 
 
-def pose_at(lift: Lift, frame: float, origin: np.ndarray, mirror: bool = False
+def position_of(a: Lift, b: Lift, side: int, frame: int, mode: str = "linear") -> float:
+    """Posizione 0..1 sull'asse comune del frame di A (`side` 0) o di B (1): l'inverso di `frames_at`."""
+    lift = (a, b)[side]
+    if mode == "real":
+        return (frame - lift.start) / lift.fps / max(a.duration, b.duration)
+    if mode == "keys":
+        return float(np.interp(frame, lift.anchors(), key_reference(a, b))) / 100
+    return (frame - lift.start) / (lift.end - lift.start)
+
+
+def pose_at(lift: Lift, frame: float, origin: np.ndarray, mirror: bool = False, scale: float = 1.0
             ) -> tuple[np.ndarray, np.ndarray]:
     """Scheletro (P, 2) rispetto a `origin` e punti non affidabili (P,) a un frame frazionario."""
     pts, bad = sample(lift, np.array([frame]))
-    xy = pts[0] - origin
+    xy = (pts[0] - origin) * scale
     if mirror:
         xy[:, 0] *= -1
     return xy, bad[0]

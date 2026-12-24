@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from kinemetra.reps import RepList, load_reps, reps_path, save_reps
+from kinemetra.ui import key_names
 
 
 class RepController:
@@ -22,6 +23,7 @@ class RepController:
         bar.toggle_key.connect(self.toggle_key)
         win.timeline.key_moved.connect(self.drag_key)
         win.timeline.key_released.connect(self._save)
+        win.timeline.key_rename.connect(self.rename_key)
         bar.set_in.connect(win.set_in)
         bar.set_out.connect(win.set_out)
         win.timeline.rep_edge_moved.connect(self.drag_edge)
@@ -88,12 +90,36 @@ class RepController:
         self.win._refresh()
 
     def toggle_key(self) -> None:
+        """K: mette il punto chiave sul frame corrente (chiedendo il nome) o toglie quello che c'e'."""
         if self.video is None or not self.win.player.loaded:
             return
-        on = self.reps.toggle_key(self.win.player.index)
+        p = self.win.player
+        frame = p.index
+        if frame in self.reps.names:
+            text = f"Punto chiave «{self.reps.remove_key(frame)}» tolto."
+        else:
+            p.pause()
+            frame = p.index
+            i = self.reps.at(frame)
+            used = [n for k, n in self.reps.names.items()
+                    if i is None or self.reps[i].start <= k <= self.reps[i].end]
+            name = key_names.ask_name(self.win, key_names.suggest(used))
+            if name is None:
+                return
+            self.reps.add_key(frame, name)
+            text = f"Punto chiave «{name}» messo."
         self._save()
         self._show(self.current)
-        self._say("Punto chiave " + ("messo" if on else "tolto") + f" ({len(self.reps.keys)} nel video).")
+        self._say(text)
+
+    def rename_key(self, i: int) -> None:
+        frame = self.reps.keys[i]
+        name = key_names.ask_name(self.win, self.reps.names[frame])
+        if name is None:
+            return
+        self.reps.add_key(frame, name)
+        self._save()
+        self._show(self.current)
 
     def drag_key(self, i: int, frame: int) -> None:
         """Punto chiave trascinato sulla timeline: il video mostra il frame; si salva al rilascio."""
@@ -153,7 +179,7 @@ class RepController:
         self.bar.set_state(len(self.reps), current, None if rep is None else (rep.end - rep.start) / fps)
         spans = [(r.start, r.end) for r in self.reps]
         self.win.timeline.set_reps(spans, current)
-        self.win.timeline.set_keys(self.reps.keys)
+        self.win.timeline.set_keys(self.reps.keys, [self.reps.names[k] for k in self.reps.keys])
         self.win.graph.set_reps(spans)
 
     def _save(self) -> None:

@@ -7,9 +7,9 @@ from pathlib import Path
 
 from PySide6.QtCore import QSettings, Qt, Signal
 from PySide6.QtGui import QKeySequence, QShortcut
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QSlider, QSplitter, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QSplitter, QVBoxLayout, QWidget
 
-from kinemetra.compare import align
+from kinemetra.compare import align, match_keys
 from kinemetra.superpose import anchor, frames_at, n_steps, superpose
 from kinemetra.ui.compare_plot import COLOR_A, COLOR_B
 from kinemetra.ui.duel_canvas import SkeletonCanvas
@@ -17,11 +17,13 @@ from kinemetra.ui.duel_clock import Clock
 from kinemetra.ui.duel_draw import draw_overlay, draw_views
 from kinemetra.ui.duel_graphs import DuelGraphs
 from kinemetra.ui.duel_header import DuelHeader, chip
-from kinemetra.ui.duel_keys import find_keys, keys_menu, keys_note
+from kinemetra.ui.duel_keys import keys_note, keys_popup
 from kinemetra.ui.duel_loader import DuelLoader
 from kinemetra.ui.duel_metrics import export_comparison
 from kinemetra.ui.duel_picker import Choice
 from kinemetra.ui.duel_skeleton import DuelSkeleton
+from kinemetra.ui.duel_slider import KeySlider, mark_keys
+from kinemetra.ui.duel_scale import DuelScale
 from kinemetra.ui.duel_slot import DuelSlot
 from kinemetra.ui.overlay_style import OverlayStyle
 from kinemetra.ui.transport import TransportBar
@@ -47,12 +49,14 @@ class DuelRoom(QWidget):
         self._origins: list = [None, None]
         self._pair = None                                # (alzata A, alzata B) confrontabili
         self._menu = None
+        self._room_for = 1.0                             # fino a che scala di B arriva l'inquadratura
         self._aligned = None
 
         head = DuelHeader()
         self.side_chip, self.over_chip, self.pct_chip, self.real_chip = (
             head.side_chip, head.over_chip, head.pct_chip, head.real_chip)
-        self.keys_chip = head.keys_chip
+        self.keys_chip, self.size = head.keys_chip, DuelScale()
+        self.size_chip = self.size.chip
         self.video_chip, self.far_chip, self.gonio_chip = head.video_chip, head.far_chip, head.gonio_chip
         self.skeleton_btn = head.skeleton_btn
         self.skeleton_btn.clicked.connect(lambda _c=False: self._skeleton_menu())
@@ -63,8 +67,7 @@ class DuelRoom(QWidget):
         self.canvas = SkeletonCanvas()
         self.canvas.clicked.connect(self._canvas_clicked)
 
-        self.slider = QSlider(Qt.Orientation.Horizontal)
-        self.slider.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.slider = KeySlider()
         self.slider.valueChanged.connect(self._slid)
         self.transport = TransportBar()                  # gli stessi comandi del video normale
         self.transport.hide_view()
@@ -77,7 +80,7 @@ class DuelRoom(QWidget):
         self.loop_chip.toggled.connect(lambda on: setattr(self.clock, "loop", on))
         self.graphs = DuelGraphs()
         self.graphs.selection_changed.connect(self._redraw)
-        self.graphs.keys_requested.connect(self._keys_menu)
+        self.graphs.keys_requested.connect(lambda: keys_popup(self))
         head.metrics_chip.toggled.connect(self.graphs.set_metrics_shown)
         self.graphs.metrics.export_requested.connect(self.export_csv)
 
@@ -86,6 +89,8 @@ class DuelRoom(QWidget):
         ml.setContentsMargins(0, 0, 0, 0)
         ml.addWidget(self.slot_split, 3)
         ml.addWidget(self.canvas, 4)
+        ml.addWidget(self.size)                          # scala di B, solo nei sovrapposti
+        self.size.hide()
         ml.addWidget(self.slider)
         bar = QHBoxLayout()
         self.time = QLabel("—")
@@ -115,11 +120,12 @@ class DuelRoom(QWidget):
         self.side_chip.toggled.connect(lambda _on: self.refresh())
         self.pct_chip.toggled.connect(lambda _on: self.refresh())
         self.real_chip.toggled.connect(lambda _on: self.refresh())
+        self.size.changed.connect(self._scale_changed)
         self.keys_chip.toggled.connect(lambda _on: self.refresh())
         self.video_chip.toggled.connect(lambda on: self._option("video", on))
         self.gonio_chip.toggled.connect(lambda on: self._option("gonio", on))
         self.far_chip.toggled.connect(lambda _on: self._redraw())
-        for keys, fn in (("K", self.clock.toggle), ("J", lambda: self.clock.move(-1)),
+        for keys, fn in (("J", lambda: self.clock.move(-1)),
                          ("[", lambda: self.transport.set_speed_index(-1)),
                          ("]", lambda: self.transport.set_speed_index(1)), ("L", self.loop_chip.toggle),
                          ("Space", self.clock.toggle), ("Left", lambda: self.clock.move(-1)),
@@ -133,7 +139,7 @@ class DuelRoom(QWidget):
     @property
     def mode(self) -> str:
         """Come si allineano i tempi (per punti chiave solo se A e B ne hanno lo stesso numero)."""
-        if self.keys_chip.isChecked() and self._pair is not None and not keys_note(*self._pair):
+        if self.keys_chip.isChecked() and self._timing is not None and self._timing[0].keys:
             return "keys"
         return "real" if self.real_chip.isChecked() else "linear"
 
@@ -164,6 +170,8 @@ class DuelRoom(QWidget):
         self.say("")
         title = slot.titles.get(path, Path(path).stem)
         lift.label = f"{slot.tag}: {title}"
+        if slot is self.slots[1] and slot.source != path:
+            self.size.reset()
         self._shown.pop(slot, None)
         slot.set_loaded(path, title, lift, working, reps, rep)
         other = self.slots[1]
@@ -176,34 +184,26 @@ class DuelRoom(QWidget):
         slot.show_picker()
         self.say(message)
 
+    @property
+    def _scale(self) -> float:
+        return self.size.value
+
+    def _fit(self, a, b) -> None:
+        """Inquadratura dei sovrapposti, con margine: muovendo la scala la vista resta ferma."""
+        self._room_for = max(self._scale * 1.05, 1.3) if self.overlaid else 1.0
+        self.canvas.set_box(superpose(a, b, "linear", self._room_for).box())
+
+    def _scale_changed(self) -> None:
+        if self._pair is None:
+            return
+        self.size.update_for(*self._pair, self.say)        # solo se «Auto»
+        if self._scale > self._room_for:                  # B uscirebbe dal riquadro
+            self._fit(*self._pair)
+        self._redraw()
+
     def _skeleton_menu(self) -> None:
         videos = [(s.tag, s.path) for s in self.slots if s.path is not None]
         self.skeleton.show_parts(videos, self.skeleton_btn.mapToGlobal(self.skeleton_btn.rect().bottomLeft()))
-
-    def _keys_menu(self) -> None:
-        if self._aligned is None:
-            return
-        angles = self.graphs.visible_keys() or self._aligned.keys
-        self._menu = keys_menu(angles, self.find_keys, self)
-        self._menu.popup(self.graphs.find.mapToGlobal(self.graphs.find.rect().topLeft()))
-
-    def find_keys(self, angle: str, polarity: str) -> None:
-        targets = [(s.path, s.lift()) for s in self.slots if s.lift() is not None]
-        try:
-            saved, missing = find_keys(targets, angle, polarity)
-        except (OSError, ValueError) as exc:
-            self.say(f"Punti chiave non salvati: {exc}")
-            return
-        for video, keys in saved.items():
-            for s in self.slots:
-                if s.path == video:
-                    s.reps.keys = list(keys)
-            self.keys_changed.emit(video)
-        if saved:
-            self.keys_chip.setChecked(True)
-        self.refresh()
-        if missing:
-            self.say(f"Nessun estremo evidente di {angle} in {missing} alzata/e: segnalo a mano (F nel video).")
 
     def _canvas_clicked(self, found: list, pos) -> None:
         shown = [s for s, lift in zip(self.slots, self._pair or ()) if lift is not None]
@@ -218,12 +218,14 @@ class DuelRoom(QWidget):
         """Dopo un cambio di video, rep o vista: coppia, inquadratura, orologio, grafico."""
         a, b = (s.lift() for s in self.slots)
         over = self.overlaid and a is not None and b is not None
-        self._pair = self._aligned = None
+        self._pair = self._timing = self._aligned = None
         if a is not None and b is not None:
             try:
                 self._origins = [anchor(a), anchor(b)]
-                self.canvas.set_box(superpose(a, b, "linear").box())
+                self.size.update_for(a, b, self.say)
+                self._fit(a, b)
                 self._pair = (a, b)
+                self._timing = match_keys(a, b) if self.keys_chip.isChecked() else self._pair
                 if self.keys_chip.isChecked() and keys_note(a, b):
                     self.say(keys_note(a, b))
             except ValueError as exc:
@@ -235,6 +237,7 @@ class DuelRoom(QWidget):
             max(s.minimumSizeHint().height() for s in self.slots) if over else 16777215)
         self._layout.setStretchFactor(self.slot_split, 0 if over else 3)
         self.canvas.setVisible(over)
+        self.size.setVisible(over)
         self.video_chip.setVisible(not over)
         self.gonio_chip.setVisible(not over)
         self.skeleton_btn.setEnabled(a is not None or b is not None)
@@ -242,20 +245,22 @@ class DuelRoom(QWidget):
         if first is None:
             self.clock.setup(0, 0)
         else:
-            x, y = a or first, b or first
+            x, y = self._timing or (a or first, b or first)
             duration = (max(x.duration, y.duration) if self.mode == "real" else (x.duration + y.duration) / 2)
             self.clock.setup(n_steps(x, y, self.mode), duration)
         self.slider.blockSignals(True)
         self.slider.setRange(0, max(0, self.clock.n - 1))
         self.slider.setValue(self.clock.step)
         self.slider.blockSignals(False)
+        mark_keys(self.slider, self._pair and (self._timing, self._pair), [c.color for c in self.slots], self.mode,
+                  self.clock.n)
         self._plot()
         self._redraw()
 
     def _plot(self) -> None:
         self._aligned = None
         if self._pair is not None:
-            a, b = self._pair
+            a, b = self._timing
             try:
                 self._aligned = align(a, b, self.mode)
             except ValueError as exc:                    # es. nessun angolo in comune
@@ -295,7 +300,7 @@ class DuelRoom(QWidget):
         lifts = [s.lift() for s in self.slots]
         if not any(lifts) or self.clock.n < 1:
             return [None, None]
-        a, b = (lift or next(x for x in lifts if x) for lift in lifts)
+        a, b = self._timing or (lift or next(x for x in lifts if x) for lift in lifts)
         return [f if lift else None for f, lift in zip(frames_at(a, b, self.clock.pos, self.mode), lifts)]
 
     def _redraw(self) -> None:

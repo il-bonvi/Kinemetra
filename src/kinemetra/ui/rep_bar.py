@@ -64,8 +64,8 @@ class RepBar(QWidget):
         lay.addStretch(1)
         start = _button("Inizio [I]", "secondary", "Segna l'inizio sul frame corrente", self.set_in.emit)
         end = _button("Fine [O]", "secondary", "Segna la fine sul frame corrente", self.set_out.emit)
-        key = _button("Chiave [F]", "secondary",
-                      "Punto chiave (fondo, lockout...) sul frame corrente, o lo toglie: serve al Confronto",
+        key = _button("Chiave [K]", "secondary",
+                      "Punto chiave con nome (fondo, lockout...) sul frame corrente, o lo toglie",
                       self.toggle_key.emit)
         lay.addWidget(key)
         lay.addWidget(start)

@@ -14,7 +14,7 @@ from kinemetra.ui.kit import Button
 
 def metric_rows(a: Lift, b: Lift, angles: list[str]) -> list[tuple[str, float | None, float | None]]:
     """Durata e metriche degli angoli scelti (tutti se non ne e' scelto nessuno)."""
-    rows = compare_metrics(a, b)
+    rows = sorted(compare_metrics(a, b), key=lambda r: not r[0].startswith(("Durata", "Fase")))
     if not angles:
         return rows
     return [r for r in rows if r[0].startswith(("Durata", "Fase")) or r[0].split(" ")[0] in angles]

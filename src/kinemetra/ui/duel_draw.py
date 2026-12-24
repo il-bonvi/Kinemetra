@@ -16,7 +16,7 @@ def draw_overlay(room, frames) -> None:
     mirror = a.facing * b.facing < 0
     poses = []
     for slot, lift, f, origin, flip in zip(room.slots, (a, b), frames, room._origins, (False, mirror)):
-        xy, bad = pose_at(lift, f, origin, flip)
+        xy, bad = pose_at(lift, f, origin, flip, room._scale if slot is room.slots[1] else 1.0)
         poses.append(Pose(xy, bad, slot.color, lift.side, _style(room, slot, lift)))
     room.canvas.both = room.far_chip.isChecked()
     room.canvas.set_poses(poses)
