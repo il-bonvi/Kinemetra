@@ -24,10 +24,26 @@ class AngleLabel:
     value: float | None = None  # angolo interno in gradi (anche oltre 180): l'arco lo segue senza ribaltarsi
 
 
-def _label(p: QPainter, at: QPointF, text: str, color: QColor, box: bool = True, box_alpha: float = 0.6) -> None:
+def free_rect(at: QPointF, w: float, h: float, taken: list[QRectF]) -> QRectF:
+    """Riquadro centrato in `at`, o il piu' vicino che non copre i valori gia' scritti."""
+    rect = QRectF(at.x() - w / 2, at.y() - h / 2, w, h)
+    for ring in (1, 2, 3, 4):
+        if not any(rect.intersects(t) for t in taken):
+            break
+        for dx, dy in ((0, 1), (0, -1), (1, 0), (-1, 0), (1, 1), (-1, 1), (1, -1), (-1, -1)):
+            moved = QRectF(at.x() - w / 2 + dx * ring * (w + 2), at.y() - h / 2 + dy * ring * (h + 2), w, h)
+            if not any(moved.intersects(t) for t in taken):
+                return moved
+    return rect
+
+
+def _label(p: QPainter, at: QPointF, text: str, color: QColor, box: bool = True, box_alpha: float = 0.6,
+           taken: list[QRectF] | None = None) -> None:
     fm = QFontMetricsF(p.font())
     w, h = fm.horizontalAdvance(text) + 8, fm.height() + 2
-    rect = QRectF(at.x() - w / 2, at.y() - h / 2, w, h)
+    rect = free_rect(at, w, h, taken or [])
+    if taken is not None:
+        taken.append(rect)
     if box:
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(QColor(0, 0, 0, int(255 * box_alpha)))
@@ -106,6 +122,7 @@ def paint_angles(p: QPainter, labels: list[AngleLabel], to_widget: Callable[[flo
     size = font.pointSizeF() if font.pointSizeF() > 0 else 9.0
     font.setPointSizeF(max(1.0, size * scale))
     p.setFont(font)
+    taken: list[QRectF] = []
     for lab in labels:
         pts = [to_widget(*xy) for xy in lab.pts]
         c = QColor(lab.color)
@@ -127,4 +144,4 @@ def paint_angles(p: QPainter, labels: list[AngleLabel], to_widget: Callable[[flo
             at = QPointF((pts[0].x() + pts[1].x()) / 2 + 18 * scale, (pts[0].y() + pts[1].y()) / 2)
         else:  # "lines": valore accanto al primo punto (es. la caviglia)
             at = QPointF(pts[0].x() + 24 * scale, pts[0].y() + 4)
-        _label(p, at, lab.text + ("?" if lab.unreliable else ""), c, st.angle_box, st.box_opacity)
+        _label(p, at, lab.text + ("?" if lab.unreliable else ""), c, st.angle_box, st.box_opacity, taken)

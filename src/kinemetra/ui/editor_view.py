@@ -13,7 +13,7 @@ from kinemetra.ui.tool_rail import ToolRail
 
 class EditorView(QWidget):
     def __init__(self, view, graph, bar_graph, timeline, transport,
-                 tools: list[tuple[str, str, str, QWidget, QWidget]], parent=None) -> None:
+                 tools: list[tuple[str, str, str, QWidget, QWidget]], rep_bar=None, parent=None) -> None:
         """`tools`: (nome dell'icona, nome, scorciatoia, pannello, contenitore da mostrare) per ciascuno strumento."""
         super().__init__(parent)
         self.panels = [t[3] for t in tools]
@@ -24,6 +24,8 @@ class EditorView(QWidget):
         bl = QVBoxLayout(band)
         bl.setContentsMargins(8, 6, 8, 6)
         bl.setSpacing(4)
+        if rep_bar is not None:
+            bl.addWidget(rep_bar)
         bl.addWidget(timeline)
         bl.addWidget(transport)
         center = QWidget()

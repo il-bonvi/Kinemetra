@@ -20,6 +20,8 @@ from kinemetra.ui.correct_controller import CorrectController
 from kinemetra.ui.correct_panel import CorrectPanel
 from kinemetra.ui.command_palette import CommandPalette
 from kinemetra.ui.video_overlays import ContextBar, Hud
+from kinemetra.ui.duel_room import DuelRoom
+from kinemetra.ui.duel_picker import Choice
 from kinemetra.ui.editor_view import EditorView
 from kinemetra.ui.fade_stack import FadeStack
 from kinemetra.ui.graph import AngleGraph
@@ -30,6 +32,8 @@ from kinemetra.ui import menus
 from kinemetra.ui.kit import Button
 from kinemetra.ui.menus import build_menus
 from kinemetra.ui.player import PlayerController
+from kinemetra.ui.rep_bar import RepBar
+from kinemetra.ui.rep_controller import RepController
 from kinemetra.ui.scroll import scrollable
 from kinemetra.ui.segment_panel import SegmentPanel
 from kinemetra.ui.segments import SegmentList
@@ -70,13 +74,22 @@ class MainWindow(JobMixin, QMainWindow):
                  ("correct", "Correggi", "Ctrl+3", self.correct_panel, scrollable(self.correct_panel)),
                  ("barbell", "Bilanciere", "Ctrl+4", self.bar_panel, scrollable(self.bar_panel)),
                  ("appearance", "Aspetto", "Ctrl+5", self.appearance, self.appearance)]   # schede alte: scorrono
-        self.editor = EditorView(self.view, self.graph, self.bar_graph, self.timeline, self.transport, tools)
+        rep_bar = RepBar()
+        self.reps = RepController(self, rep_bar)
+        self.editor = EditorView(self.view, self.graph, self.bar_graph, self.timeline, self.transport, tools,
+                                 rep_bar)
         self.side = self.editor.side
         self.editor.topbar.export_btn.clicked.connect(lambda _c=False: self.export_annotated())
         self.library, self.import_bar = LibraryView(), ImportBar()
-        self.stack = FadeStack()                      # le due stanze: Libreria ⇄ Editor
+        self.duel = DuelRoom(self.analysis_panel.params, lambda t: self.statusBar().showMessage(t),
+                             lambda: self.appearance.style())
+        self.duel.look_changed.connect(self._look_changed)
+        self.duel.keys_changed.connect(self._keys_changed)
+        self.stack = FadeStack()                      # le stanze: Libreria, Editor, Confronto
         self.stack.addWidget(self.library)
         self.stack.addWidget(self.editor)
+        self.stack.addWidget(self.duel)
+        self.library.compare_requested.connect(self.show_duel)
         self.stack.setCurrentWidget(self.editor)
         self.editor_room = self.editor
         central = QWidget()
@@ -176,11 +189,13 @@ class MainWindow(JobMixin, QMainWindow):
 
     def show_library(self) -> None:
         self.player.pause()
+        self.duel.leave()
         self.library.refresh()
         menus.apply_room(self, True)
         self.stack.fade_to(self.library)
 
     def show_editor(self) -> None:
+        self.duel.leave()
         menus.apply_room(self, False)
         self.stack.fade_to(self.editor_room)
 
@@ -191,8 +206,29 @@ class MainWindow(JobMixin, QMainWindow):
 
     def back_to_video(self) -> None:
         """Dalla Libreria all'editor, se c'è un video aperto; altrimenti non fa niente."""
-        if self.working and self.stack.currentWidget() is self.library:
+        if self.working and self.stack.currentWidget() is not self.editor_room:
             self.show_editor()
+
+    def show_duel(self) -> None:
+        """Stanza Confronto. Se si parte da un video analizzato, e' gia' scelto come A (con la sua rep)."""
+        from_editor = self.stack.currentWidget() is self.editor_room and self.working is not None
+        self.player.pause()
+        menus.apply_room(self, True)
+        self.stack.fade_to(self.duel)
+        self.duel.enter(menus.duel_choices(self, Choice))
+        if from_editor and self.analysis.result is not None:
+            rep = self.reps.current if self.reps.current is not None else 0
+            self.duel.load(self.duel.slots[0], str(self.working), rep)
+
+    def _look_changed(self, video) -> None:
+        """Il Confronto ha tolto o rimesso segmenti del video aperto: l'editor li rilegge."""
+        if self.working is not None and Path(video) == Path(self.working):
+            link.load_look(self)
+
+    def _keys_changed(self, video) -> None:
+        """Il Confronto ha messo punti chiave nel video aperto: l'editor li rilegge."""
+        if self.working is not None and Path(video) == Path(self.working):
+            self.reps.set_video(self.reps.video, self.player.n_frames)
 
     def toggle_fullscreen(self) -> None:
         self.showNormal() if self.isFullScreen() else self.showFullScreen()
@@ -226,10 +262,11 @@ class MainWindow(JobMixin, QMainWindow):
         self.mark_in = self.mark_out = None
         self.player.loop = None
         self.player.load(self.working, o.fps, o.n_frames)
+        self.timeline.set_length(o.n_frames)          # prima: l'analisi ci disegna sopra i frame rivisti
         self.analysis.set_video(self.working, o)
         self.bar.set_video(self.working, o)
-        self.timeline.set_length(o.n_frames)
         self.panel.set_enabled(True)
+        warning = self.reps.set_video(self.working, o.n_frames)
         self._refresh()
         self.setWindowTitle(f"Kinemetra — {self.working.name}")
         self.editor.topbar.set_context(self.context_of(str(self.working)) if self.context_of else self.working.name)
@@ -237,6 +274,8 @@ class MainWindow(JobMixin, QMainWindow):
         state = "riutilizzato" if res.reused else "convertito"
         self.statusBar().showMessage(f"{self.working.name}: {o.width}x{o.height}, {o.fps:g} fps, "
                                      f"{o.n_frames} frame ({state}).")
+        if warning:
+            self.statusBar().showMessage(warning)
 
     # --- stato -------------------------------------------------------------------------
     def _setup_overlays(self) -> None:
@@ -269,7 +308,8 @@ class MainWindow(JobMixin, QMainWindow):
             return
         i = p.index if hasattr(p, "index") else 0
         self.hud.set_info(f"{format_time(i, p.fps)}  ·  frame {i + 1}/{p.n_frames}  ·  {self.player.speed:g}x"
-                          f"  ·  {self.view.view_mode}")
+                          f"  ·  {self.view.view_mode}"
+                          + ("" if self.reps.current is None else f"  ·  rep {self.reps.current + 1}/{len(self.reps.reps)}"))
         self.hud.setVisible(self.hud.shown_by_user)
 
     def _on_reviewed(self, conf, pend) -> None:
@@ -303,6 +343,7 @@ class MainWindow(JobMixin, QMainWindow):
 
     def _on_frame(self, i: int, frame) -> None:
         self.view.set_frame(frame)
+        self.reps.on_frame(i)
         self._update_hud()
         self.timeline.set_position(i)
         p = self.player
@@ -342,13 +383,16 @@ class MainWindow(JobMixin, QMainWindow):
         self.timeline.set_marks(self.mark_in, self.mark_out)
         self.timeline.set_segments([(s.start, s.end) for s in self.segments])
         a, b = self.mark_in, self.mark_out
-        p.loop = (a, b) if (self._loop_on and a is not None and b is not None and b > a) else None
+        marked = (a, b) if (self._loop_on and a is not None and b is not None and b > a) else None
+        p.loop = self.reps.loop_range() or marked
 
     def toggle_loop(self) -> None:
         self._loop_on = not self._loop_on
+        if self._loop_on:
+            self.reps.set_loop(False)
         self._refresh()
         self.statusBar().showMessage("Ripetizione tra inizio e fine: "
-                                     + ("attiva" if self.player.loop else
+                                     + ("attiva" if self._loop_on and self.player.loop else
                                         "attiva dopo aver segnato inizio e fine" if self._loop_on else "spenta"))
 
     def _goto(self, frame: int | None) -> None:
@@ -449,4 +493,5 @@ class MainWindow(JobMixin, QMainWindow):
             self.statusBar().showMessage("Attendi la fine dell'operazione in corso.")
             return
         self.player.close()
+        self.duel.close_videos()
         super().closeEvent(event)

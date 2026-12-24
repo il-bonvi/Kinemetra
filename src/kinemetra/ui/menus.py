@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import json
+
 from PySide6.QtGui import QAction, QKeySequence
 
+from kinemetra.catalog import UNCATEGORIZED, is_uncategorized
 from kinemetra.ui import catalog_flow
 
 
@@ -20,6 +23,7 @@ def build_menus(win) -> None:
     win.room_menus = {"file": f}
     act(f, "Apri video…", ["Ctrl+O"], win.open_dialog)
     act(f, "Libreria", ["Ctrl+L"], win.go_home)
+    act(f, "Confronto", ["Ctrl+K"], win.show_duel)
     act(f, "Torna al video", ["Ctrl+Shift+L"], win.back_to_video)
     act(f, "Importa video…", ["Ctrl+I"], lambda: catalog_flow.start_import(win, []))
     act(f, "Impostazioni del catalogo…", ["Ctrl+,"], lambda: catalog_flow.settings(win))
@@ -29,7 +33,7 @@ def build_menus(win) -> None:
     act(f, "Esci", ["Ctrl+Q"], win.close)
     m = win.menuBar().addMenu("&Riproduzione")
     win.room_menus["video"] = [m]
-    act(m, "Riproduci / pausa", ["Space", "K"], p.toggle)
+    act(m, "Riproduci / pausa", ["Space"], p.toggle)
     act(m, "Frame indietro", ["Left", "J"], lambda: p.step(-1))
     act(m, "Frame avanti", ["Right"], lambda: p.step(1))
     act(m, "10 frame indietro", ["Shift+Left"], lambda: p.step(-10))
@@ -68,13 +72,21 @@ def build_menus(win) -> None:
     act(t, "Vai alla fine marcata", ["Shift+O"], lambda: win._goto(win.mark_out))
     act(t, "Aggiungi taglio", ["Return", "Enter"], win.add_segment)
     act(t, "Elimina taglio selezionato", ["Delete"], lambda: win.remove_segment(win.panel.selected()))
+    rp = win.menuBar().addMenu("Ri&petizioni")
+    win.room_menus["video"].append(rp)
+    act(rp, "Segna ripetizione", ["M"], win.reps.mark)
+    act(rp, "Ripetizione precedente", [",", "PgUp"], lambda: win.reps.step(-1))
+    act(rp, "Ripetizione successiva", [".", "PgDown"], lambda: win.reps.step(1))
+    act(rp, "Ripeti la ripetizione corrente", ["Shift+L"], win.reps.toggle_loop)
+    act(rp, "Punto chiave: metti o togli", ["K"], win.reps.toggle_key)
+    act(rp, "Elimina la ripetizione corrente", ["Shift+Delete"], win.reps.remove)
     a = win.menuBar().addMenu("&Analisi")
     win.room_menus["video"].append(a)
     act(a, "Scegli atleta", ["A"], an.start_pick)
     act(a, "Annulla scelta (atleta, oggetto, scala)", ["Escape"], win.cancel_pick)
     act(a, "Analizza (tracking, posa, angoli)", ["Ctrl+R"], an.analyze)
     act(a, "Esporta angoli in CSV", ["Ctrl+Shift+E"], an.export_csv)
-    act(a, "Confronta con un'altra alzata…", ["Ctrl+K"], win.open_compare)
+    act(a, "Confronto dettagliato (punti chiave, metriche)…", ["Ctrl+Shift+K"], win.open_compare)
     act(a, "Mostra / nascondi scheletro", ["S"], win.analysis_panel.skeleton.toggle)
     act(a, "Mostra / nascondi angoli sul video", ["D"], win.analysis_panel.show_angles.toggle)
     c, cr = win.menuBar().addMenu("&Correggi"), win.correct
@@ -134,3 +146,25 @@ def _export_training(win) -> None:
     if folder:
         cfg.setValue("training_dir", folder)
         win.correct.export_training(folder)
+
+
+def duel_choices(win, choice):
+    """I video del catalogo da proporre nel Confronto, i piu' recenti per primi."""
+    from kinemetra.ui.library_filters import status_of
+
+    cat = catalog_flow.saved()
+    if cat is None:
+        return []
+    entries = sorted(cat.entries(), key=lambda e: (e.day_text if e.day else "", e.athlete), reverse=True)
+    return [choice(str(e.video_path), f"{e.athlete} · {e.label()}", status_of(e)[0], e.folder,
+                   UNCATEGORIZED if is_uncategorized(e.athlete) else e.athlete, e.lift, e.day, e.load_kg,
+                   _rep_count(e.folder)) for e in entries]
+
+
+def _rep_count(folder) -> int:
+    """Ripetizioni segnate nel video dell'alzata (0 se non ce ne sono o il file non si legge)."""
+    try:
+        path = next(iter(sorted(folder.glob("*.reps.json"))), None)
+        return 0 if path is None else len(json.loads(path.read_text(encoding="utf-8"))["reps"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return 0

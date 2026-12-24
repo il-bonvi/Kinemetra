@@ -11,7 +11,7 @@ Gli angoli sono 2D nel piano dell'immagine, come nel resto del programma.
 from __future__ import annotations
 
 import csv
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import numpy as np
@@ -35,10 +35,17 @@ class Lift:
     keys: list[int] = field(default_factory=list)  # punti chiave interni, in ordine
     points: np.ndarray | None = None    # (n, P, 2), per lo scheletro
     bad: np.ndarray | None = None       # (n, P)
+    side: str = "right"                 # lato vicino alla camera: "left" | "right"
+    facing: int = 0                     # +1 rivolto a destra, -1 a sinistra, 0 non noto
+    geom: dict = field(default_factory=dict)     # id angolo -> (tipo, punti, arco dall'estensione)
+    internal: bool = True               # angoli interni (180 = estensione)
+    key_names: list[str] = field(default_factory=list)  # nomi dei punti chiave, stesso ordine di `keys`, se ne hanno
 
     @property
     def n_frames(self) -> int:
-        return len(next(iter(self.values.values()))) if self.values else 0
+        if self.values:
+            return len(next(iter(self.values.values())))
+        return 0 if self.points is None else len(self.points)      # solo scheletro
 
     @property
     def duration(self) -> float:
@@ -63,7 +70,7 @@ def load_lift(video: str | Path, size: tuple[int, int], preset: Preset, *, label
     res = wf.angles_for(a, preset, side=side, facing=facing, internal=internal)
     n = a.n_frames
     return Lift(label, a.meta.fps, res.values, res.unreliable, 0, n - 1, [],
-                a.proc.points[:, :, :2].copy(), a.proc.unreliable.copy())
+                a.proc.points[:, :, :2].copy(), a.proc.unreliable.copy(), a.proc.side, a.proc.facing, res.anchors, res.internal)
 
 
 def auto_keyframes(values: np.ndarray, start: int, end: int, *, polarity: str = "min",
@@ -121,6 +128,50 @@ class Aligned:
         return np.gradient(curve, self.x) if normalized and self.mode != "real" else real
 
 
+def match_keys(a: Lift, b: Lift) -> tuple[Lift, Lift]:
+    """Le due alzate coi soli punti chiave che si corrispondono: stesso nome, nello stesso ordine.
+    Senza nomi restano come sono (valgono per posizione)."""
+    if not (a.key_names or b.key_names):
+        return a, b
+    ia, ib, after = [], [], 0
+    lower = [n.casefold() for n in b.key_names]
+    for i, name in enumerate(a.key_names):
+        if name.casefold() in lower[after:]:
+            j = lower.index(name.casefold(), after)
+            ia.append(i)
+            ib.append(j)
+            after = j + 1
+    return tuple(replace(lift, keys=[lift.keys[i] for i in idx], key_names=[lift.key_names[i] for i in idx])
+                 for lift, idx in ((a, ia), (b, ib)))
+
+
+def key_reference(a: Lift, b: Lift) -> np.ndarray:
+    """Posizione (0-100 %) di inizio, punti chiave e fine: ogni fase dura la media delle due."""
+    if len(a.keys) != len(b.keys):
+        raise ValueError(f"Numero di punti chiave diverso: {a.label} {len(a.keys)}, "
+                         f"{b.label} {len(b.keys)}.")
+    d = (np.diff(a.anchors()) / a.fps + np.diff(b.anchors()) / b.fps) / 2
+    return np.concatenate([[0.0], np.cumsum(d) / d.sum() * 100])
+
+
+def timing(a: Lift, b: Lift, mode: str) -> tuple[np.ndarray, np.ndarray, np.ndarray, list[float], str]:
+    """Asse comune e, per ogni sua posizione, il frame (frazionario) di A e di B."""
+    if mode not in MODES:
+        raise ValueError(f"Modo di allineamento sconosciuto: {mode}")
+    if mode == "real":
+        total = max(a.duration, b.duration)
+        x = np.linspace(0, total, N_SAMPLES)
+        fa, fb = a.start + x * a.fps, b.start + x * b.fps
+        fa[fa > a.end], fb[fb > b.end] = np.nan, np.nan
+        return x, fa, fb, [0.0, a.duration, b.duration], "tempo (s)"
+    x = np.linspace(0, 100, N_SAMPLES)
+    if mode == "linear":
+        aa, ab, ref = [a.start, a.end], [b.start, b.end], np.array([0.0, 100.0])
+    else:
+        aa, ab, ref = a.anchors(), b.anchors(), key_reference(a, b)
+    return x, np.interp(x, ref, aa), np.interp(x, ref, ab), [float(v) for v in ref], "alzata (%)"
+
+
 def align(a: Lift, b: Lift, mode: str = "keys", keys: list[str] | None = None) -> Aligned:
     """Porta le due alzate su un asse comune."""
     if mode not in MODES:
@@ -130,25 +181,7 @@ def align(a: Lift, b: Lift, mode: str = "keys", keys: list[str] | None = None) -
     common = [k for k in a.values if k in b.values] if keys is None else keys
     if not common:
         raise ValueError("Le due alzate non hanno angoli in comune: usa lo stesso preset.")
-    if mode == "keys" and len(a.keys) != len(b.keys):
-        raise ValueError(f"Numero di punti chiave diverso: {a.label} {len(a.keys)}, "
-                         f"{b.label} {len(b.keys)}.")
-    if mode == "real":
-        total = max(a.duration, b.duration)
-        x = np.linspace(0, total, N_SAMPLES)
-        fa, fb = a.start + x * a.fps, b.start + x * b.fps
-        fa[fa > a.end], fb[fb > b.end] = np.nan, np.nan
-        bounds, xlabel = [0.0, a.duration, b.duration], "tempo (s)"
-    else:
-        x = np.linspace(0, 100, N_SAMPLES)
-        if mode == "linear":
-            aa, ab, ref = [a.start, a.end], [b.start, b.end], np.array([0.0, 100.0])
-        else:
-            aa, ab = a.anchors(), b.anchors()
-            d = (np.diff(aa) / a.fps + np.diff(ab) / b.fps) / 2
-            ref = np.concatenate([[0.0], np.cumsum(d) / d.sum() * 100])
-        fa, fb = np.interp(x, ref, aa), np.interp(x, ref, ab)
-        bounds, xlabel = [float(v) for v in ref], "alzata (%)"
+    x, fa, fb, bounds, xlabel = timing(a, b, mode)
     out = {name: {} for name in ("a", "b", "va", "vb", "ua", "ub")}
     for k in common:
         for lift, f, v, vel, un in ((a, fa, "a", "va", "ua"), (b, fb, "b", "vb", "ub")):
@@ -163,9 +196,11 @@ def align(a: Lift, b: Lift, mode: str = "keys", keys: list[str] | None = None) -
 def lift_metrics(lift: Lift) -> dict[str, float]:
     """Durate e, per ogni angolo, minimo, massimo, escursione e velocita' angolare di picco."""
     m = {"Durata (s)": lift.duration}
+    names = ["inizio", *lift.key_names, "fine"] if len(lift.key_names) == len(lift.keys) else []
     for i, (p, q) in enumerate(zip(lift.anchors(), lift.anchors()[1:]), 1):
-        if lift.keys:
-            m[f"Fase {i} (s)"] = (q - p) / lift.fps
+        if lift.keys:                                   # con i nomi le fasi di A e B si riconoscono
+            phase = f"{names[i - 1]} → {names[i]}" if names else str(i)
+            m[f"Fase {phase} (s)"] = (q - p) / lift.fps
     sl = slice(lift.start, lift.end + 1)
     for k, v in lift.values.items():
         w = np.where(lift.unreliable[k], np.nan, v)[sl]

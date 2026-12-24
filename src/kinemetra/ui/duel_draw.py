@@ -1,0 +1,53 @@
+"""Disegno del frame corrente del Confronto: viste affiancate o scheletri sovrapposti (`room`: DuelRoom)."""
+
+from __future__ import annotations
+
+from kinemetra.superpose import pose_at
+from kinemetra.ui.duel_canvas import Pose
+from kinemetra.ui.duel_graphs import angle_labels
+from kinemetra.ui.duel_skeleton import angle_shown
+from kinemetra.ui.duel_slot import DuelSlot
+from kinemetra.ui.overlay_style import OverlayStyle
+
+
+def draw_overlay(room, frames) -> None:
+    """Gli scheletri di A e B sullo stesso fondo."""
+    a, b = room._pair
+    mirror = a.facing * b.facing < 0
+    poses = []
+    for slot, lift, f, origin, flip in zip(room.slots, (a, b), frames, room._origins, (False, mirror)):
+        xy, bad = pose_at(lift, f, origin, flip, room._scale if slot is room.slots[1] else 1.0)
+        poses.append(Pose(xy, bad, slot.color, lift.side, _style(room, slot, lift)))
+    room.canvas.both = room.far_chip.isChecked()
+    room.canvas.set_poses(poses)
+
+
+def draw_views(room, lifts, frames) -> None:
+    """I due video affiancati, con scheletro e goniometri."""
+    mode = "video" if room.video_chip.isChecked() else "black"
+    both = room.far_chip.isChecked()
+    for slot, lift, f in zip(room.slots, lifts, frames):
+        if lift is None:
+            continue
+        index = int(round(f))
+        if room._shown.get(slot) != index:
+            image = room.loader.read(slot, index)
+            if image is None:
+                continue
+            room._shown[slot] = index
+            slot.view.set_frame(image)
+            slot.view.set_skeleton(lift.points[index], lift.bad[index])
+        style = _style(room, slot, lift)
+        if slot.view.style != style:
+            slot.view.set_style(style)
+        if slot.view.view_mode != mode:
+            slot.view.set_view_mode(mode)
+        angles = []
+        if room.gonio_chip.isChecked():
+            keys = [k for k in room.graphs.visible_keys() if angle_shown(style, lift, k)]
+            angles = angle_labels(lift, index, keys, room.graphs.colors)
+        slot.view.set_angles(angles)
+
+
+def _style(room, slot: DuelSlot, lift) -> OverlayStyle:
+    return room.skeleton.style(slot.path, slot.color, None if room.far_chip.isChecked() else lift.side)

@@ -275,7 +275,8 @@ def lift_from_analysis(ctrl, label: str, start: int | None, end: int | None) -> 
     a, r = ctrl.analysis, ctrl.result
     n = a.n_frames
     lift = Lift(label, a.meta.fps, r.values, r.unreliable, 0 if start is None else start,
-                n - 1 if end is None else end, [], a.proc.points[:, :, :2].copy(), a.proc.unreliable.copy())
+                n - 1 if end is None else end, [], a.proc.points[:, :, :2].copy(), a.proc.unreliable.copy(),
+                a.proc.side, a.proc.facing)
     return lift, ctrl.video, ctrl.info.fps, ctrl.info.n_frames
 
 

@@ -82,6 +82,10 @@ class TransportBar(QWidget):
         b.clicked.connect(lambda _=False: fn())
         return b
 
+    def hide_view(self) -> None:
+        """Per chi ha la sua scelta di vista (il Confronto)."""
+        self._view.hide()
+
     def set_playing(self, playing: bool) -> None:
         self._play.setIcon(icons.icon("pause" if playing else "play", 20))
 

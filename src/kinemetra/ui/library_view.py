@@ -25,6 +25,7 @@ class LibraryView(QWidget):
     edit_requested = Signal(list)         # voci da modificare/spostare (barra in modalità modifica)
     settings_requested = Signal()         # Impostazioni del catalogo
     root_requested = Signal()             # serve scegliere la cartella del catalogo
+    compare_requested = Signal()          # stanza Confronto
     message = Signal(str)
 
     def __init__(self, parent=None) -> None:
@@ -101,6 +102,11 @@ class LibraryView(QWidget):
             self.stack.addWidget(w)
         right = QVBoxLayout()
         right.setContentsMargins(0, 0, 0, 0)
+        self.compare_btn = Button("⇆   Confronto  —  due alzate o due rep, affiancate o sovrapposte", "secondary",
+                                  tip="Apre la stanza Confronto (Ctrl+K)")
+        self.compare_btn.setObjectName("CompareHero")
+        self.compare_btn.clicked.connect(lambda _c=False: self.compare_requested.emit())
+        right.addWidget(self.compare_btn)
         right.addLayout(top)
         right.addLayout(self.chips)
         right.addWidget(self.legacy)
