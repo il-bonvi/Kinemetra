@@ -8,7 +8,7 @@ from kinemetra.ui.command_palette import collect, search
 
 def test_states_and_suggestion():
     assert ps.suggestion(False, False, 0) is None
-    assert ps.suggestion(True, False, 0) == ("Analizza", "analyze")
+    assert ps.suggestion(True, False, 0) == ("Analizza  [Ctrl+R]", "analyze")
     assert ps.suggestion(True, True, 3)[1] == "confirm"
     assert ps.suggestion(True, True, 0)[1] == "export"
     st = ps.states(True, True, 2, 1)
@@ -31,7 +31,7 @@ def test_hud_toggle_and_topbar(win):  # noqa: F811
     win.toggle_hud()
     assert win.hud.shown_by_user is True
     win.editor.topbar.set_progress(True, False, 0, 0)
-    assert win.editor.topbar.primary.text() == "Analizza"
+    assert win.editor.topbar.primary.text() == "Analizza\n[Ctrl+R]"
     win.editor.topbar.set_progress(True, True, 0, 4)
     assert "4" in win.editor.topbar.primary.text()
     assert not win.ctx_bar.isVisible()

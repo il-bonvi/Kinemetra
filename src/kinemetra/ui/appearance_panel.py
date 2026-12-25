@@ -65,7 +65,7 @@ class AppearancePanel(QWidget):
     def _shown_section(self) -> Section:
         """Cosa si vede: il grafico sotto al video e quali angoli (curve e valori sul video)."""
         sec = Section("Angoli e grafico")
-        self.graph_check = QCheckBox("Mostra il grafico sotto al video")
+        self.graph_check = QCheckBox("Mostra il grafico sotto al video  [G]")
         self.graph_check.setChecked(True)
         self.graph_check.toggled.connect(self.graph_toggled)
         sec.form.addRow(self.graph_check)

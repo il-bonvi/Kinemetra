@@ -100,7 +100,7 @@ class CorrectPanel(QWidget):
                                  "Tutti i frame da A a B avranno i punti scelti dove sono in A")
         self.fill_b = self._pair("Tutti come in B  [Maiusc+B]", "B", self.fill_requested,
                                  "Tutti i frame da A a B avranno i punti scelti dove sono in B")
-        self.confirm_ab = self._button("Conferma tutti i frame da A a B", self.confirm_range_requested,
+        self.confirm_ab = self._button("Conferma da A a B  [Ctrl+Invio]", self.confirm_range_requested,
                                        "Segna come rivisti tutti i frame dell'intervallo, anche dove non hai "
                                        "corretto nulla (i punti del modello vanno bene)")
         for pair in ((self.mark_a, self.mark_b), (self.fill_a, self.fill_b)):
@@ -132,7 +132,7 @@ class CorrectPanel(QWidget):
         self.frames.setMinimumHeight(150)
         self.frames.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.frames.itemClicked.connect(lambda it: self.frame_requested.emit(it.data(Qt.ItemDataRole.UserRole)))
-        self.confirm_pending = self._button("Conferma tutti i frame da confermare", self.confirm_pending_requested,
+        self.confirm_pending = self._button("Conferma i da confermare  [Ctrl+Maiusc+Invio]", self.confirm_pending_requested,
                                             "Conferma in un colpo tutti i frame corretti dell'elenco")
         rl.addWidget(self.confirm_pending)
         rl.addWidget(self.frames)

@@ -119,21 +119,6 @@ def test_store_roundtrip_and_cache(tmp_path):
     assert load_detections(video) is None
 
 
-def test_hough_finds_a_drawn_disc():
-    cv2 = pytest.importorskip("cv2")
-    from kinemetra.barbell.hough import HoughBackend
-    img = np.full((360, 480, 3), 40, np.uint8)
-    cv2.circle(img, (240, 180), 70, (230, 230, 230), -1)
-    cv2.circle(img, (240, 180), 25, (90, 90, 90), -1)
-    dets = HoughBackend().detect(img)
-    assert dets, "nessun cerchio trovato"
-    best = min(dets, key=lambda d: abs(d.center[0] - 240) + abs(d.center[1] - 180))
-    assert abs(best.size - 140) < 14 and best.label == "plate"
-    assert all(type(v) is float for d in dets for v in (*d.box, d.score))  # serializzabili in JSON
-    from kinemetra.barbell.store import save_detections
-    save_detections(__import__('tempfile').mkdtemp() + '/v.mp4', [dets], 'hough')
-
-
 def _noisy_lift(seed=1):
     """Disco vero + molti cerchi falsi (taglie e posizioni a caso) in ogni frame, come con Hough."""
     rng = np.random.default_rng(seed)

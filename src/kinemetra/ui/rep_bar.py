@@ -33,12 +33,12 @@ class RepBar(QWidget):
         lay.setSpacing(6)
         self.title = QLabel()
         self.title.setMinimumWidth(150)
-        self.loop = Chip("Ripeti rep")
+        self.loop = Chip("Ripeti rep\n[Maiusc+L]")
         self.loop.setToolTip("Ripete in continuo la rep in cui ti trovi e fa partire il video (Maiusc+L)")
         self.loop.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.loop.clicked.connect(lambda _c=False: self.loop_toggled.emit())
-        self.prev = _button("◀", "ghost", "Ripetizione precedente (, o Pag↑)", lambda: self.step.emit(-1))
-        self.next = _button("▶", "ghost", "Ripetizione successiva (. o Pag↓)", lambda: self.step.emit(1))
+        self.prev = _button("◀\n[,]", "ghost", "Ripetizione precedente (, o Pag↑)", lambda: self.step.emit(-1))
+        self.next = _button("▶\n[.]", "ghost", "Ripetizione successiva (. o Pag↓)", lambda: self.step.emit(1))
         holder = QWidget()
         self._row = QHBoxLayout(holder)
         self._row.setContentsMargins(0, 0, 0, 0)
@@ -49,11 +49,11 @@ class RepBar(QWidget):
         self._scroll.setFrameShape(QScrollArea.Shape.NoFrame)
         self._scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self._scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self._scroll.setFixedHeight(34)
+        self._scroll.setFixedHeight(46)
         self._scroll.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        add = _button("Segna rep [M]", "secondary",
+        add = _button("Segna rep\n[M]", "secondary",
                       "Da inizio (I) a fine (O); senza fine marcata vale il frame corrente", self.mark.emit)
-        self.delete = _button("Elimina rep", "ghost",
+        self.delete = _button("Elimina rep\n[Maiusc+Canc]", "ghost",
                               "Toglie la rep corrente e rimette inizio e fine, per correggerla (Maiusc+Canc)",
                               self.remove.emit)
         lay.addWidget(self.title)
@@ -62,9 +62,9 @@ class RepBar(QWidget):
         lay.addWidget(self.next)
         lay.addWidget(self.loop)
         lay.addStretch(1)
-        start = _button("Inizio [I]", "secondary", "Segna l'inizio sul frame corrente", self.set_in.emit)
-        end = _button("Fine [O]", "secondary", "Segna la fine sul frame corrente", self.set_out.emit)
-        key = _button("Chiave [K]", "secondary",
+        start = _button("Inizio\n[I]", "secondary", "Segna l'inizio sul frame corrente", self.set_in.emit)
+        end = _button("Fine\n[O]", "secondary", "Segna la fine sul frame corrente", self.set_out.emit)
+        key = _button("Chiave\n[K]", "secondary",
                       "Punto chiave con nome (fondo, lockout...) sul frame corrente, o lo toglie",
                       self.toggle_key.emit)
         lay.addWidget(key)

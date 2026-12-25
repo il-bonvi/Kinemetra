@@ -1,54 +1,40 @@
-"""Pannello Bilanciere: rilevamento, scelta dell'oggetto, scala e metriche."""
+"""Pannello Bilanciere: disco disegnato, scala e metriche."""
 
 from __future__ import annotations
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QDoubleSpinBox, QLabel,
-                               QPushButton, QRadioButton, QTableWidget, QTableWidgetItem,
-                               QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QDoubleSpinBox, QHeaderView, QPushButton,
+                               QRadioButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QLabel, QWidget)
 
 from kinemetra.barbell.metrics import BarMetrics
-from kinemetra.ui.kit import FlowLayout, Section
+from kinemetra.ui.disc_section import DiscSection
+from kinemetra.ui.kit import Section
 
 ROWS = ["Escursione verticale", "Escursione orizzontale", "Percorso", "Durata della salita",
         "Velocità media in salita", "Velocità di picco in salita", "Velocità di picco in discesa"]
 
 
 class BarPanel(QWidget):
-    detect_requested = Signal()
-    pick_requested = Signal()
     scale_pick_requested = Signal()
     scale_changed = Signal()
     csv_requested = Signal()
-    clear_requested = Signal()
     overlay_toggled = Signal(bool)
+    graph_place_toggled = Signal()
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
         lay = QVBoxLayout(self)
-        row = FlowLayout(gap=6, equal=True)
-        self._detect = self._btn("1. Rileva attrezzi  [Ctrl+B]", self.detect_requested.emit,
-                                 "Cerca dischi e attrezzi in tutto il video (si salva accanto al video)")
-        self._pick = self._btn("2. Scegli oggetto  [B]", self.pick_requested.emit,
-                               "Mostra gli attrezzi del frame corrente: clicca su quello da seguire")
-        row.addWidget(self._detect)
-        row.addWidget(self._pick)
-        lay.addLayout(row)
-        row2 = FlowLayout(gap=6, equal=True)
-        self.show_overlay = QCheckBox("Mostra traiettoria sul video")
-        self.show_overlay.setChecked(True)
-        self.show_overlay.toggled.connect(self.overlay_toggled.emit)
-        self._clear = self._btn("Cancella traiettoria", self.clear_requested.emit,
-                                "Toglie l'oggetto seguito e le metriche; i rilevamenti restano")
-        row2.addWidget(self.show_overlay)
-        row2.addWidget(self._clear)
-        lay.addLayout(row2)
-        self._status = QLabel("Apri un video.")
-        self._status.setWordWrap(True)
-        lay.addWidget(self._status)
+        self.discs = DiscSection()
+        lay.addWidget(self.discs)
 
-        self.by_plate = QRadioButton("Scala dal diametro dell'oggetto")
-        self.by_points = QRadioButton("Scala da due punti sul video")
+        self.graphs = Section("Grafici h e v")      # il grafico sta qui o sotto il video
+        self.move_graph = self._btn("Sposta sotto il video", self.graph_place_toggled.emit, "")
+        self.graphs.add(self.move_graph)
+        self.graphs.hide()
+        lay.addWidget(self.graphs)
+
+        self.by_plate = QRadioButton("Diametro disco")
+        self.by_points = QRadioButton("Due punti")
         self.by_plate.setChecked(True)
         grp = QButtonGroup(self)
         grp.addButton(self.by_plate)
@@ -60,36 +46,45 @@ class BarPanel(QWidget):
         scale = Section("Scala")
         scale.form.addRow(self.by_plate, self.mm_plate)
         scale.form.addRow(self.by_points, self.mm_ref)
-        scale.form.addRow("", self._mark)
+        scale.add(self._mark)
+        self.scale_label = QLabel("")
+        self.scale_label.setWordWrap(True)
+        scale.add(self.scale_label)
         lay.addWidget(scale)
         for w in (self.by_plate, self.by_points):
-            w.toggled.connect(lambda _c: self.scale_changed.emit())
-        self.scale_label = QLabel("")
-        lay.addWidget(self.scale_label)
+            w.toggled.connect(lambda _c: self._scale_mode())
 
         self.table = QTableWidget(len(ROWS), 2)
-        self.table.setHorizontalHeaderLabels(["Metrica", "Valore"])
+        self.table.horizontalHeader().hide()
         self.table.verticalHeader().hide()
-        self.table.horizontalHeader().setStretchLastSection(True)
-        self.table.setColumnWidth(0, 190)
+        self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        self.table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.table.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.table.setFixedHeight(self.table.horizontalHeader().height() + 30 * len(ROWS) + 6)
+        self.table.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.table.setFixedHeight(30 * len(ROWS) + 4)
         self.table.verticalHeader().setDefaultSectionSize(30)
         for i, name in enumerate(ROWS):
             self.table.setItem(i, 0, QTableWidgetItem(name))
             self.table.setItem(i, 1, QTableWidgetItem(""))
-        metrics = Section("Metriche")
+        self.table.setToolTip("Misure 2D nel piano dell'immagine: valide con camera ferma e perpendicolare "
+                              "all'alzata. Salita = dal punto più basso al più alto che segue.")
+        metrics = Section("Risultati")
+        self.show_overlay = QCheckBox("Traiettoria sul video")
+        self.show_overlay.setChecked(True)
+        self.show_overlay.toggled.connect(self.overlay_toggled.emit)
+        metrics.add(self.show_overlay)
         metrics.add(self.table)
-        self._csv = self._btn("Esporta CSV  [Ctrl+Maiusc+B]", self.csv_requested.emit, "")
+        self._csv = self._btn("Esporta CSV  [Ctrl+Maiusc+B]", self.csv_requested.emit, "Il CSV della rep in cui ti trovi")
         metrics.add(self._csv)
         lay.addWidget(metrics)
-        note = QLabel("Misure 2D nel piano dell'immagine: valide con camera ferma e perpendicolare "
-                      "al piano dell'alzata. Salita = dal punto più basso al più alto che segue.")
-        note.setWordWrap(True)
-        lay.addWidget(note)
         lay.addStretch(1)
+        self._mark.hide()
         self.set_enabled(False)
+
+    def _scale_mode(self) -> None:
+        self._mark.setVisible(self.by_points.isChecked())
+        self.scale_changed.emit()
 
     def _btn(self, text: str, slot, tip: str) -> QPushButton:
         b = QPushButton(text)
@@ -108,14 +103,8 @@ class BarPanel(QWidget):
 
     # --- stato -------------------------------------------------------------------------
     def set_enabled(self, on: bool) -> None:
-        for w in (self._detect, self._pick, self._mark, self._csv, self._clear):
+        for w in (self._mark, self._csv):
             w.setEnabled(on)
-
-    def set_status(self, text: str) -> None:
-        self._status.setText(text)
-
-    def set_picking(self, on: bool) -> None:
-        self._pick.setText("Annulla  [Esc]" if on else "2. Scegli oggetto  [B]")
 
     def mode(self) -> str:
         return "points" if self.by_points.isChecked() else "plate"
@@ -124,7 +113,7 @@ class BarPanel(QWidget):
         self.scale_label.setText(text)
 
     def set_metrics(self, bm: BarMetrics | None) -> None:
-        vals = [""] * len(ROWS) if bm is None else [
+        vals = ["—"] * len(ROWS) if bm is None else [
             f"{bm.range_m * 100:.1f} cm", f"{bm.horizontal_m * 100:.1f} cm", f"{bm.path_m:.2f} m",
             f"{bm.up_time_s:.2f} s", f"{bm.up_mean_ms:.2f} m/s", f"{bm.up_peak_ms:.2f} m/s",
             f"{bm.down_peak_ms:.2f} m/s"]

@@ -10,29 +10,14 @@ pytest.importorskip("pyqtgraph")
 
 from PySide6.QtWidgets import QApplication
 
-from kinemetra.barbell import Detection
+from kinemetra.barbell.shapes import circle
 from kinemetra.ui.main_window import MainWindow
 
 from conftest import needs_ffmpeg
 
 
-class FakeBar:
-    """Disco da 40 px che scende di 30 px in 1 s e risale; un secondo disco fermo."""
-
-    name = "fake-bar"
-
-    def __init__(self):
-        self.i = 0
-
-    def detect(self, frame):
-        y = 40 + 30 * (1 - np.cos(2 * np.pi * self.i / 50)) / 2
-        self.i += 1
-        d = lambda cx, cy: Detection((cx - 20, cy - 20, cx + 20, cy + 20), 0.9, "plate")
-        return [d(100, y), d(30, 90)]
-
-
 def _wait(win):
-    win._worker.wait()
+    win._worker and win._worker.wait()
     QApplication.processEvents()
 
 
@@ -40,31 +25,37 @@ def _wait(win):
 def win():
     app = QApplication.instance() or QApplication([])
     w = MainWindow()
-    w.bar.backend = FakeBar()
     yield w
     w.player.close()
     app.processEvents()
 
 
-@needs_ffmpeg
-def test_detect_pick_scale_metrics_and_csv(win, clip):
+def _draw_lift(win, clip):
+    """Disco da 40 px che scende di 30 px in 1 s e risale, disegnato ogni 5 frame."""
     win.open_path(str(clip))
     _wait(win)
-    bar = win.bar
-    bar.start_pick()
-    assert not win.view.picking and "rileva" in win.statusBar().currentMessage().lower()
-    bar.detect()
-    _wait(win)
-    assert bar.detections is not None and len(bar.detections) == 50
+    if not len(win.reps.reps):
+        win.reps.reps.add(0, 49)
+        win.reps._save()
+        win.reps._show(win.reps.reps.at(0))
+    win.show_panel(win.bar_panel)
+    win.discs.set_active(True)
+    for i in [*range(0, 50, 5), 49]:
+        win.player.seek(i)
+        QApplication.processEvents()
+        y = 40 + 30 * (1 - np.cos(2 * np.pi * i / 50)) / 2
+        win.discs.editor.add(circle(100, y, 20))
+    win.discs.set_active(False)
     win.player.seek(0)
-    bar.start_pick()
-    assert win.view.picking and win.view.pick_mode == "bar"
-    bar._on_click(104, 44)
-    assert not win.view.picking and win.analysis._click is None   # il clic non e' dell'atleta
+
+
+@needs_ffmpeg
+def test_scale_metrics_and_csv(win, clip):
+    _draw_lift(win, clip)
+    bar = win.bar
     # scala dal diametro (40 px = 450 mm): 30 px = 0,3375 m
     assert bar.metrics.range_m == pytest.approx(0.3375, abs=0.02)
     assert win.bar_panel.table.item(0, 1).text().endswith("cm")
-    win.show_panel(win.bar_panel)
     assert not win.bar_graph.isHidden() and win.graph.isHidden()
     win.player.seek(25)
     assert win.view._bar is not None and win.view._bar[1] is not None
@@ -76,25 +67,11 @@ def test_detect_pick_scale_metrics_and_csv(win, clip):
     assert win.bar_panel.mode() == "points" and not win.view.picking
     assert bar.metrics.range_m == pytest.approx(0.30, abs=0.02)
     bar.export_csv()
-    assert win.working.with_suffix(".bar.csv").is_file()
-    # la cache dei rilevamenti si ricarica da sola
-    win.open_path(str(win.working))
+    assert win.working.with_suffix(".rep1.bar.csv").is_file()
+    win.bar_panel.by_plate.setChecked(True)              # i due punti non si salvano col video
+    win.open_path(str(win.working))                       # i disegni si ricaricano da soli
     _wait(win)
-    assert bar.detections is not None and bar.traj is None
-
-
-@needs_ffmpeg
-def test_click_far_from_objects_keeps_picking(win, clip):
-    win.open_path(str(clip))
-    _wait(win)
-    win.bar.detect()
-    _wait(win)
-    win.player.seek(0)
-    win.bar.start_pick()
-    win.bar._on_click(150, 5)
-    assert win.view.picking and win.bar.traj is None
-    win.cancel_pick()
-    assert not win.view.picking
+    assert bar.traj is not None and bar.metrics is not None
 
 
 @needs_ffmpeg
@@ -108,11 +85,7 @@ def test_export_annotated_video_from_window(win, clip, tmp_path, monkeypatch):
     win.statusBar().clearMessage()
     win.export_annotated()                       # senza analisi né traiettoria: niente da fare
     assert "Niente da disegnare" in win.statusBar().currentMessage()
-    win.bar.detect()
-    _wait(win)
-    win.player.seek(0)
-    win.bar.start_pick()
-    win.bar._on_click(104, 44)
+    _draw_lift(win, clip)
     out = tmp_path / "annotato.mp4"
     monkeypatch.setattr(ae.ExportDialog, "exec", lambda self: True)
     monkeypatch.setattr(ae.QFileDialog, "getSaveFileName", lambda *a, **k: (str(out), ""))
@@ -124,21 +97,14 @@ def test_export_annotated_video_from_window(win, clip, tmp_path, monkeypatch):
 
 
 @needs_ffmpeg
-def test_clear_and_hide_trajectory(win, clip):
-    win.open_path(str(clip))
-    _wait(win)
+def test_hide_trajectory_and_drop_it_with_the_drawings(win, clip):
+    _draw_lift(win, clip)
     bar = win.bar
-    bar.detect()
-    _wait(win)
-    win.player.seek(0)
-    bar.start_pick()
-    bar._on_click(104, 44)
-    assert bar.traj is not None and win.view._bar is not None
     win.bar_panel.show_overlay.setChecked(False)              # nascondi: i dati restano
     assert win.view._bar is None and bar.traj is not None and bar.metrics is not None
     win.bar_panel.show_overlay.setChecked(True)
     assert win.view._bar is not None
-    bar.clear_trajectory()                                     # cancella: via anche i dati
+    while win.discs.ann.keyframes():                          # annulla tutti i disegni
+        win.discs.undo()
     assert bar.traj is None and bar.metrics is None and win.view._bar is None
-    assert bar.detections is not None                          # i rilevamenti restano
-    assert win.bar_panel.table.item(0, 1).text() == "" and win.bar_graph.isHidden()
+    assert win.bar_panel.table.item(0, 1).text() == "—" and win.bar_graph.isHidden()

@@ -10,6 +10,7 @@ from PySide6.QtGui import QColor, QImage, QPainter, QPen
 from PySide6.QtWidgets import QWidget
 
 from kinemetra.ui.angle_overlay import AngleLabel, paint_angles
+from kinemetra.ui.disc_editor import DiscEditor
 from kinemetra.ui.hit_test import hit
 from kinemetra.ui.overlay_paint import paint_bar, paint_skeleton
 from kinemetra.ui.overlay_style import OverlayStyle
@@ -43,6 +44,7 @@ class VideoView(QWidget):
         self._bar: tuple | None = None  # (percorso (n,2), posizione (x,y), diametro, segni)
         self._zs = ZoomState()
         self.editor = PointEditor(self)    # correzione dei punti trascinandoli (scheda Correggi)
+        self.discs = DiscEditor(self)
         self._region = (0, 0, 0, 0)        # parte del video (pixel) che `_img` contiene
         self._drag: QPointF | None = None  # trascinamento del video (tasto centrale o destro)
 
@@ -178,10 +180,15 @@ class VideoView(QWidget):
         self._bar = None if path is None and not marks else (path, current, diameter, marks or [])
         self.update()
 
+    def idle_cursor(self) -> Qt.CursorShape:
+        """Mirino quando un clic serve a qualcosa (scelta, punti, dischi), altrimenti freccia."""
+        busy = self.picking or self.editor.enabled or self.discs.enabled
+        return Qt.CursorShape.CrossCursor if busy else Qt.CursorShape.ArrowCursor
+
     def set_picking(self, on: bool, mode: str = "athlete") -> None:
         self.picking = on
         self.pick_mode = mode
-        self.setCursor(Qt.CursorShape.CrossCursor if on else Qt.CursorShape.ArrowCursor)
+        self.setCursor(self.idle_cursor())
         if not on:
             self._boxes = np.empty((0, 4))
         self.update()
@@ -242,6 +249,8 @@ class VideoView(QWidget):
         if self._angles:
             paint_angles(p, self._angles, lambda x, y: self._to_widget(x, y, r), self.style)
         self.editor.paint(p, lambda x, y: self._to_widget(x, y, r), rp)
+        p.setClipRect(lp)
+        self.discs.paint(p, lambda x, y: self._to_widget(x, y, left))
         if self._zs.zoom > 1.001:
             p.setClipping(False)
             text = f"Zoom {self._zs.zoom * 100:.0f}%  ·  Ctrl+0: video intero"
@@ -263,12 +272,16 @@ class VideoView(QWidget):
 
     def wheelEvent(self, e) -> None:
         dy = e.angleDelta().y()
-        if self._img is not None and dy:
+        if (self._img is not None and dy and self.discs.enabled
+                and e.modifiers() & Qt.KeyboardModifier.ControlModifier):
+            self.discs.change(lambda d: d.scaled(1.02 ** (dy / 120)))     # dimensione del disco scelto
+            e.accept()
+        elif self._img is not None and dy:
             self.zoom_by(1.25 ** (dy / 120), e.position())
             e.accept()
 
     def mouseMoveEvent(self, e) -> None:
-        if self.editor.move(e):
+        if self.discs.move(e) or self.editor.move(e):
             return
         if self._drag is None:
             return super().mouseMoveEvent(e)
@@ -277,11 +290,11 @@ class VideoView(QWidget):
         self.pan_by(d.x(), d.y())
 
     def mouseReleaseEvent(self, e) -> None:
-        if self.editor.release(e):
+        if self.discs.release(e) or self.editor.release(e):
             return
         if self._drag is not None and e.button() in (Qt.MouseButton.MiddleButton, Qt.MouseButton.RightButton):
             self._drag = None
-            self.setCursor(Qt.CursorShape.CrossCursor if self.picking else Qt.CursorShape.ArrowCursor)
+            self.setCursor(self.idle_cursor())
 
     def mousePressEvent(self, e) -> None:
         if self._img is not None and e.button() in (Qt.MouseButton.MiddleButton, Qt.MouseButton.RightButton):
@@ -291,7 +304,7 @@ class VideoView(QWidget):
             return
         if self._img is None or e.button() != Qt.MouseButton.LeftButton:
             return
-        if self.editor.press(e):
+        if self.discs.press(e) or self.editor.press(e):
             return
         if not self.picking:
             self._click_element(e)

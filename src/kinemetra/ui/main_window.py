@@ -18,6 +18,7 @@ from kinemetra.ui.bar_graph import BarGraph
 from kinemetra.ui.bar_panel import BarPanel
 from kinemetra.ui.correct_controller import CorrectController
 from kinemetra.ui.correct_panel import CorrectPanel
+from kinemetra.ui.disc_controller import DiscController
 from kinemetra.ui.command_palette import CommandPalette
 from kinemetra.ui.video_overlays import ContextBar, Hud
 from kinemetra.ui.duel_room import DuelRoom
@@ -122,10 +123,18 @@ class MainWindow(JobMixin, QMainWindow):
         self.correct.message.connect(self.statusBar().showMessage)
         self.correct.reviewed_changed.connect(self.timeline.set_reviewed)
         self.correct.seek_requested.connect(lambda i: (self.player.pause(), self.player.seek(i)))
-        self.bar = BarController(self.view, self.bar_graph, self.bar_panel, self._run, self)
+        self.bar = BarController(self.view, self.bar_graph, self.bar_panel, self)
         self.bar.message.connect(self.statusBar().showMessage)
         self.bar.seek_requested.connect(lambda i: (self.player.pause(), self.player.seek(i)))
         self.bar.state_changed.connect(self._update_graphs)
+        self.bar_panel.graph_place_toggled.connect(lambda: self._place_bar_graph(not self.bar_below))
+        self._place_bar_graph(QSettings("Kinemetra", "Kinemetra").value("bar_graph_below", "0") == "1")
+        self.discs = DiscController(self.view, self.bar_panel.discs, self.bar, lambda: self.reps.reps, self)
+        self.discs.message.connect(self.statusBar().showMessage)
+        self.view.discs.pressed.connect(lambda: self.player.pause())
+        self.discs.seek_requested.connect(lambda i: (self.player.pause(), self.player.seek(i)))
+        self.side.currentChanged.connect(
+            lambda _i: self.current_panel() is self.bar_panel or self.discs.set_active(False))
         self.analysis.result_changed.connect(self._update_graphs)
         self.side.currentChanged.connect(lambda _i: self._update_graphs())
         self.side.currentChanged.connect(                 # con lo strumento Correggi aperto i punti si trascinano
@@ -265,6 +274,7 @@ class MainWindow(JobMixin, QMainWindow):
         self.timeline.set_length(o.n_frames)          # prima: l'analisi ci disegna sopra i frame rivisti
         self.analysis.set_video(self.working, o)
         self.bar.set_video(self.working, o)
+        self.discs.set_video(self.working, o)
         self.panel.set_enabled(True)
         warning = self.reps.set_video(self.working, o.n_frames)
         self._refresh()
@@ -351,6 +361,7 @@ class MainWindow(JobMixin, QMainWindow):
         self.analysis.on_frame(i, frame)
         self.correct.on_frame(i)
         self.bar.on_frame(i, frame)
+        self.discs.on_frame(i)
 
     def _set_graph(self, on: bool) -> None:
         self.show_graph = on
@@ -362,10 +373,19 @@ class MainWindow(JobMixin, QMainWindow):
     def toggle_graph(self) -> None:
         self._set_graph(not self.show_graph)
 
+    def _place_bar_graph(self, below: bool) -> None:
+        self.bar_below = below
+        QSettings("Kinemetra", "Kinemetra").setValue("bar_graph_below", "1" if below else "0")
+        self.editor.dock_bar_graph(self.bar_panel.graphs, below)
+        self.bar_panel.move_graph.setText("Sposta qui nel pannello" if below else "Sposta sotto il video")
+        self._update_graphs()
+
     def _update_graphs(self) -> None:
-        """Un solo grafico alla volta, quello della scheda attiva."""
+        """Un solo grafico sotto il video, quello della scheda attiva; h e v possono stare nel pannello."""
         on_bar = self.current_panel() is self.bar_panel
-        self.bar_graph.setVisible(on_bar and self.bar.has_graph())
+        has = self.bar.has_graph()
+        self.bar_panel.graphs.setVisible(has)
+        self.bar_graph.setVisible(has and (on_bar or not self.bar_below))
         self.graph.setVisible(not on_bar and self.analysis.result is not None and self.show_graph)
 
     def cancel_pick(self) -> None:

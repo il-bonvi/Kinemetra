@@ -27,6 +27,7 @@ class BarGraph(pg.GraphicsLayoutWidget):
             pl.showGrid(x=True, y=True, alpha=0.2)
             pl.setMenuEnabled(False)
             pl.setMouseEnabled(x=False, y=False)
+            pl.getAxis("left").enableAutoSIPrefix(False)    # sempre cm e m/s, mai «x0.001»
         self._cursors = [pg.InfiniteLine(angle=90, pen=pg.mkPen("w", width=1.5)) for _ in range(2)]
         self.p_y.addItem(self._cursors[0])
         self.p_v.addItem(self._cursors[1])
@@ -53,6 +54,12 @@ class BarGraph(pg.GraphicsLayoutWidget):
             self._items.append((self.p_y, ln))
         self.p_y.enableAutoRange()
         self.p_v.enableAutoRange()
+        seen = bm.t[np.isfinite(bm.y_m)]          # solo il tratto misurato, non tutto il video
+        if len(seen) > 1:
+            self.p_y.setXRange(float(seen[0]), float(seen[-1]), padding=0.03)
+
+    def wheelEvent(self, ev) -> None:
+        ev.ignore()                               # la rotella scorre il pannello
 
     def set_position(self, frame: int) -> None:
         for c in self._cursors:

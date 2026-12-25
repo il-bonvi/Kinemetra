@@ -18,6 +18,10 @@ def build_menus(win) -> None:
         menu.addAction(a)
         win.addAction(a)
 
+    def either(drawing, otherwise):
+        """Stesso tasto, due significati: mentre si disegnano i dischi vale il primo."""
+        return lambda: drawing() if win.discs.active else otherwise()
+
     p, an = win.player, win.analysis
     f = win.menuBar().addMenu("&File")
     win.room_menus = {"file": f}
@@ -70,8 +74,9 @@ def build_menus(win) -> None:
     act(t, "Segna fine", ["O"], win.set_out)
     act(t, "Vai all'inizio marcato", ["Shift+I"], lambda: win._goto(win.mark_in))
     act(t, "Vai alla fine marcata", ["Shift+O"], lambda: win._goto(win.mark_out))
-    act(t, "Aggiungi taglio", ["Return", "Enter"], win.add_segment)
-    act(t, "Elimina taglio selezionato", ["Delete"], lambda: win.remove_segment(win.panel.selected()))
+    act(t, "Aggiungi taglio", ["Return", "Enter"], either(lambda: win.discs.confirm(), win.add_segment))
+    act(t, "Elimina taglio selezionato", ["Delete"],
+        either(lambda: win.discs.editor.delete_selected(), lambda: win.remove_segment(win.panel.selected())))
     rp = win.menuBar().addMenu("Ri&petizioni")
     win.room_menus["video"].append(rp)
     act(rp, "Segna ripetizione", ["M"], win.reps.mark)
@@ -83,7 +88,7 @@ def build_menus(win) -> None:
     a = win.menuBar().addMenu("&Analisi")
     win.room_menus["video"].append(a)
     act(a, "Scegli atleta", ["A"], an.start_pick)
-    act(a, "Annulla scelta (atleta, oggetto, scala)", ["Escape"], win.cancel_pick)
+    act(a, "Annulla scelta (atleta, scala)", ["Escape"], win.cancel_pick)
     act(a, "Analizza (tracking, posa, angoli)", ["Ctrl+R"], an.analyze)
     act(a, "Esporta angoli in CSV", ["Ctrl+Shift+E"], an.export_csv)
     act(a, "Confronto dettagliato (punti chiave, metriche)…", ["Ctrl+Shift+K"], win.open_compare)
@@ -106,12 +111,22 @@ def build_menus(win) -> None:
     act(c, "Vai al frame rivisto precedente", ["Ctrl+Left"], lambda: cr.goto_neighbor(-1))
     act(c, "Vai al frame rivisto successivo", ["Ctrl+Right"], lambda: cr.goto_neighbor(1))
     act(c, "Esporta i frame confermati per l'addestramento…", ["Ctrl+Shift+T"], lambda: _export_training(win))
-    act(c, "Annulla correzione", ["Ctrl+Z"], cr.undo)
-    act(c, "Ripeti correzione", ["Ctrl+Y", "Ctrl+Shift+Z"], cr.redo)
+    act(c, "Annulla correzione", ["Ctrl+Z"], either(lambda: win.discs.undo(), cr.undo))
+    act(c, "Ripeti correzione", ["Ctrl+Y", "Ctrl+Shift+Z"], either(lambda: win.discs.redo(), cr.redo))
     b = win.menuBar().addMenu("&Bilanciere")
     win.room_menus["video"].append(b)
-    act(b, "Rileva attrezzi", ["Ctrl+B"], win.bar.detect)
-    act(b, "Scegli oggetto da seguire", ["B"], win.bar.start_pick)
+    act(b, "Disegna i dischi sul video", ["T"], lambda: _draw_discs(win))
+    act(b, "Conferma il disco e avanza di 1 frame", ["Shift+Return", "Shift+Enter"], lambda: win.discs.confirm(1))
+    act(b, "Disegna con 5 punti sul bordo", ["5"], lambda: win.discs.active and win.bar_panel.discs.five.toggle())
+    act(b, "Nascondi o mostra la proposta del disco", ["X"],
+        lambda: win.discs.active and win.bar_panel.discs.hide_guess.toggle())
+    act(b, "Cancella i disegni della rep…", [], lambda: win.discs.active and win.discs.clear_rep())
+    act(b, "Disco scelto: è quello da seguire", ["F"], lambda: win.discs.editor.follow_selected())
+    for name, key, dx, dy in (("a sinistra", "Left", -1, 0), ("a destra", "Right", 1, 0),
+                              ("in alto", "Up", 0, -1), ("in basso", "Down", 0, 1)):
+        for prefix, k in (("Alt+", 1), ("Alt+Shift+", 10)):
+            act(b, f"Disco scelto: {k} px {name}", [prefix + key],
+                lambda x=dx * k, y=dy * k: win.discs.nudge(x, y))
     act(b, "Esporta traiettoria in CSV", ["Ctrl+Shift+B"], win.bar.export_csv)
 
 
@@ -134,6 +149,12 @@ def apply_room(win, in_library: bool) -> None:
             a.setEnabled(in_library and bool(win.working))
     for a in win.room_menus["view"].actions():
         a.setEnabled(not in_library or a.text() in _ALWAYS_VIEW)
+
+
+def _draw_discs(win) -> None:
+    if not win.discs.active:
+        win.show_panel(win.bar_panel)
+    win.discs.toggle()
 
 
 def _export_training(win) -> None:

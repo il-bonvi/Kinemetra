@@ -33,8 +33,8 @@ class ContextBar(QFrame):
 
     action = Signal(str)
 
-    ITEMS = (("confirm", "Conferma frame"), ("restore", "Ripristina punto"), ("interp", "Interpola"),
-             ("undo", "Annulla"), ("redo", "Ripeti"))
+    ITEMS = (("confirm", "Conferma [C]"), ("restore", "Ripristina [R]"), ("interp", "Interpola [P]"),
+             ("undo", "Annulla [Ctrl+Z]"), ("redo", "Ripeti [Ctrl+Y]"))
 
     def __init__(self, parent: QWidget) -> None:
         super().__init__(parent)

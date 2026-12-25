@@ -76,7 +76,7 @@ class AnalysisPanel(QWidget):
         self.device.setCurrentIndex(max(0, self.device.findData(cfg.value("device", "auto"))))
         set_preference(self.device.currentData())
         self.device.currentIndexChanged.connect(self._device_changed)
-        self.skeleton = QCheckBox("Mostra scheletro sul video")
+        self.skeleton = QCheckBox("Mostra scheletro sul video  [S]")
         self.skeleton.setChecked(True)
         form.addRow("Preset", self.preset)                    # le scelte che cambiano di più, in vista
         form.addRow("Modello posa", self.model)
@@ -124,7 +124,7 @@ class AnalysisPanel(QWidget):
         self.table.itemChanged.connect(self._item_changed)
         self.table.cellClicked.connect(self._cell_clicked)
         lay.addWidget(self.table, 1)
-        self._csv = self._button("Esporta CSV", "Salva gli angoli accanto al video", self.csv_requested.emit)
+        self._csv = self._button("Esporta CSV  [Ctrl+Maiusc+E]", "Salva gli angoli accanto al video", self.csv_requested.emit)
         lay.addWidget(self._csv)
         self.set_enabled(False)
 
