@@ -4,10 +4,11 @@ Si annota solo il disco vicino (quello seguito, rosa): gli altri dischi si ignor
 Entrano solo i frame disegnati o confermati: quelli con un disco `auto` (seguito e non controllato)
 restano fuori. Il riquadro viene dall'ellisse, il punto `centro` è il suo centro. Le estremità senza
 disco non hanno un riquadro e non entrano. Addestramento e verifica sono separati per video, mai per
-frame: frame vicini sono quasi uguali e falserebbero la verifica.
+frame: frame vicini sono quasi uguali e falserebbero la verifica. La disposizione è quella che RF-DETR
+legge (COCO «Roboflow»): immagini e annotazioni nella stessa cartella.
 
-    images/{train,val}/<video>_<codice>_f000123.jpg
-    annotations/{train,val}.json
+    {train,valid}/<video>_<codice>_f000123.jpg
+    {train,valid}/_annotations.coco.json
 """
 
 from __future__ import annotations
@@ -22,7 +23,8 @@ from kinemetra.barbell.annotations import load_annotations
 from kinemetra.barbell.shapes import PLATE, Disc
 
 CATEGORY = {"id": 1, "name": "disco", "supercategory": "attrezzo", "keypoints": ["centro"], "skeleton": []}
-SPLITS = ("train", "val")
+SPLITS = ("train", "valid")
+ANNOTATIONS = "_annotations.coco.json"
 VAL_EVERY = 5                  # circa un video su cinque per la verifica
 SUFFIX = ".discs.json"
 
@@ -55,9 +57,9 @@ def _code(video: Path) -> str:
 
 def _split(videos: list[Path]) -> dict[Path, str]:
     """Stabile: aggiungendo video, quelli già divisi quasi sempre restano dove sono."""
-    out = {v: "val" if int(_code(v), 16) % VAL_EVERY == 0 else "train" for v in videos}
+    out = {v: "valid" if int(_code(v), 16) % VAL_EVERY == 0 else "train" for v in videos}
     if len(videos) > 1 and len(set(out.values())) == 1:
-        out[min(videos, key=_code)] = "val" if "train" in out.values() else "train"
+        out[min(videos, key=_code)] = "valid" if "train" in out.values() else "train"
     return out
 
 
@@ -77,16 +79,27 @@ def annotation(disc: Disc, width: int, height: int) -> dict | None:
             "ellipse": [round(v, 2) for v in (disc.cx, disc.cy, disc.a, disc.b, disc.angle)]}
 
 
+def _remove_listed(annotations: Path, images: Path) -> bool:
+    try:
+        listed = json.loads(annotations.read_text(encoding="utf-8"))["images"]
+    except (OSError, ValueError, KeyError):
+        return False
+    for image in listed:
+        (images / Path(image["file_name"]).name).unlink(missing_ok=True)
+    return True
+
+
 def _remove_previous(out: Path) -> None:
-    """Toglie solo le immagini scritte dall'export precedente (quelle elencate nei suoi file)."""
+    """Toglie solo ciò che ha scritto un export precedente, anche con la vecchia disposizione."""
     for split in SPLITS:
-        path = out / "annotations" / f"{split}.json"
-        try:
-            images = json.loads(path.read_text(encoding="utf-8"))["images"]
-        except (OSError, ValueError, KeyError):
-            continue
-        for image in images:
-            (out / "images" / split / Path(image["file_name"]).name).unlink(missing_ok=True)
+        _remove_listed(out / split / ANNOTATIONS, out / split)
+    for split in ("train", "val"):                 # vecchia: images/<split> e annotations/<split>.json
+        old = out / "annotations" / f"{split}.json"
+        if _remove_listed(old, out / "images" / split):
+            old.unlink()
+    for folder in (out / "images" / "train", out / "images" / "val", out / "images", out / "annotations"):
+        if folder.is_dir() and not any(folder.iterdir()):
+            folder.rmdir()
 
 
 def export_discs(videos: list[Path], out_dir: str | Path,
@@ -110,8 +123,7 @@ def export_discs(videos: list[Path], out_dir: str | Path,
     split_of = _split(list(wanted))
     docs = {s: {"images": [], "annotations": [], "categories": [CATEGORY]} for s in SPLITS}
     for split in SPLITS:
-        (out / "images" / split).mkdir(parents=True, exist_ok=True)
-    (out / "annotations").mkdir(parents=True, exist_ok=True)
+        (out / split).mkdir(parents=True, exist_ok=True)
     for done, (video, frames) in enumerate(wanted.items()):
         if progress is not None and not progress(done, len(wanted)):
             break
@@ -128,7 +140,7 @@ def export_discs(videos: list[Path], out_dir: str | Path,
                         ok, data = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 95])
                         if not ok:
                             raise OSError("immagine non codificata")
-                        data.tofile(str(out / "images" / split / name))   # regge i percorsi con accenti
+                        data.tofile(str(out / split / name))   # regge i percorsi con accenti
                         image_id = len(doc["images"]) + 1
                         doc["images"].append({"id": image_id, "file_name": name, "width": width,
                                               "height": height, "video": video.name, "frame": i})
@@ -143,7 +155,7 @@ def export_discs(videos: list[Path], out_dir: str | Path,
             report.problems.append(f"{video.name}: {exc}")
         report.frames += used
         report.videos += used > 0
-        report.val_videos += used > 0 and split == "val"
+        report.val_videos += used > 0 and split == "valid"
     for split, doc in docs.items():
-        (out / "annotations" / f"{split}.json").write_text(json.dumps(doc), encoding="utf-8")
+        (out / split / ANNOTATIONS).write_text(json.dumps(doc), encoding="utf-8")
     return report

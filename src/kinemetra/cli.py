@@ -88,17 +88,26 @@ def build_parser() -> argparse.ArgumentParser:
     n.add_argument("--device", choices=["auto", "gpu", "cpu"], help=DEVICE_HELP)
     n.add_argument("--retrack", action="store_true", help="rifa tracking e posa")
     n.add_argument("--repose", action="store_true", help="rifa la posa")
+    d = sub.add_parser("train-discs", help="addestra il rilevatore dei dischi (serve l'extra [train])")
+    d.add_argument("dataset", help="cartella del dataset esportato (quella «dischi»)")
+    d.add_argument("-o", "--output", help="cartella del modello (default: modello-dischi accanto al dataset)")
+    d.add_argument("--epochs", type=int, default=60, help="epoche (default 60)")
+    d.add_argument("--batch", type=int, default=4, help="frame per passo; abbassa se manca memoria (default 4)")
+    d.add_argument("--device", dest="train_device", choices=["cuda", "cpu"], default="cuda",
+                   help="default cuda; cpu solo per prove, è lentissima")
+
     u = sub.add_parser("ui", help="apre l'interfaccia (player, marcatori e taglio dei video)")
     u.add_argument("video", nargs="?", help="video da aprire (opzionale)")
     return parser
 
 
 def _handlers() -> dict:
-    from kinemetra import cli_analyze, cli_angles, cli_commands as c
+    from kinemetra import cli_analyze, cli_angles, cli_train, cli_commands as c
 
     return {"probe": c.cmd_probe, "ingest": c.cmd_ingest, "track": c.cmd_track,
             "pose": c.cmd_pose, "process": c.cmd_process, "angles": cli_angles.cmd_angles,
-            "analyze": cli_analyze.cmd_analyze, "ui": c.cmd_ui}
+            "analyze": cli_analyze.cmd_analyze, "ui": c.cmd_ui,
+            "train-discs": cli_train.cmd_train_discs}
 
 
 def main(argv: Sequence[str] | None = None) -> int:

@@ -20,7 +20,7 @@ def _video(path, ann):
 
 
 def _read(out):
-    return {s: json.loads((out / "annotations" / f"{s}.json").read_text()) for s in ("train", "val")}
+    return {s: json.loads((out / s / "_annotations.coco.json").read_text()) for s in ("train", "valid")}
 
 
 def test_only_checked_frames_split_by_video(tmp_path):
@@ -34,13 +34,23 @@ def test_only_checked_frames_split_by_video(tmp_path):
     report = export_discs(videos, out)
     assert (report.videos, report.frames, report.discs, report.unchecked, report.val_videos) == (2, 2, 2, 2, 1)
     docs = _read(out)
-    assert [len(docs[s]["images"]) for s in ("train", "val")] == [1, 1]
-    names = [docs[s]["images"][0]["file_name"] for s in ("train", "val")]
-    assert len(set(names)) == 2 and all((out / "images" / s / n).is_file() for s, n in zip(("train", "val"), names))
+    assert [len(docs[s]["images"]) for s in ("train", "valid")] == [1, 1]
+    names = [docs[s]["images"][0]["file_name"] for s in ("train", "valid")]
+    assert len(set(names)) == 2 and all((out / s / n).is_file() for s, n in zip(("train", "valid"), names))
     (first,) = docs["train"]["annotations"]                # il disco lontano (150, 60) si ignora
     assert first["bbox"] == [40, 40, 40, 40] and first["keypoints"] == [60, 60, 2]
     assert annotation(circle(150, 60, 20, follow=True), 160, 120)["bbox"] == [130, 40, 30, 40]   # tagliato
 
-    (out / "images" / "train" / "mia.jpg").write_bytes(b"x")
+    (out / "train" / "mia.jpg").write_bytes(b"x")
     export_discs(videos[:1], out)                         # rifare non lascia immagini vecchie
-    assert len(list(out.rglob("*.jpg"))) == 2 and (out / "images" / "train" / "mia.jpg").is_file()
+    assert len(list(out.rglob("*.jpg"))) == 2 and (out / "train" / "mia.jpg").is_file()
+
+
+def test_old_layout_removed(tmp_path):
+    out = tmp_path / "out"
+    (out / "images" / "val").mkdir(parents=True)
+    (out / "annotations").mkdir()
+    (out / "images" / "val" / "a.jpg").write_bytes(b"x")
+    (out / "annotations" / "val.json").write_text(json.dumps({"images": [{"file_name": "a.jpg"}]}))
+    export_discs([], out)
+    assert not (out / "images").exists() and not (out / "annotations").exists()

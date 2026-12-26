@@ -28,6 +28,10 @@ ui = [
     "pyqtgraph>=0.13",
     "opencv-python",
 ]
+# addestramento del rilevatore dei dischi (pesante: PyTorch; l'app non ne ha bisogno)
+train = [
+    "rfdetr[onnx,train]>=1.14,<2",
+]
 dev = [
     "pytest>=8",
 ]

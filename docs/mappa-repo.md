@@ -1,9 +1,10 @@
 # Mappa della repo — Kinemetra
 
 Radice: `STATO.md`, `README.md`, `pyproject.toml` (entry point `kinemetra`), `.gitignore`, `.gitattributes`, `LICENSE`.
+`docs/`: `mappa-repo.md` questa mappa · `addestramento-dischi.md` guida al venv di addestramento
 
 ## `src/kinemetra/`
-- `cli.py` parser e dispatch · `cli_commands.py` probe, ingest, track, pose, process, ui · `cli_angles.py` angles · `cli_analyze.py` analyze
+- `cli.py` parser e dispatch · `cli_commands.py` probe, ingest, track, pose, process, ui · `cli_angles.py` angles · `cli_analyze.py` analyze · `cli_train.py` train-discs
 - `workflow.py` flusso senza UI (`Analysis`, `summarize`, CSV) · `analysis_run.py` tracking e posa in un solo passaggio · `compare.py` confronto, senza UI · `superpose.py` scheletri di due alzate nello stesso tempo e spazio, senza UI · `reps.py` ripetizioni e `<video>.reps.json`, senza UI · `device.py` GPU/CPU dei modelli
 - `ingest/`: `probe.py` metadati, rotazione, VFR · `convert.py` ingest H.264 CFR · `trim.py` clip esatti · `ffmpeg.py` ricerca ffmpeg · `frames.py` lettura frame
 - `tracking/`: `tracker.py` `track_athlete` · `detector.py` YOLOX persone · `boxes.py` scelta col clic · `debug.py` video di controllo
@@ -12,7 +13,7 @@ Radice: `STATO.md`, `README.md`, `pyproject.toml` (entry point `kinemetra`), `.g
 - `io/cache.py`: cache `.npz` + `.json` v1
 - `corrections/`: `store.py` `Corrections` (spostamenti, «nascosto», conferma frame, annulla/ripeti, variazioni) · `bulk.py` modifiche su più frame (interpolazione, stesso punto su intervallo, conferma in blocco) · `flags.py` segni dei punti · `persist.py` `<video>.corr.json`
 - `catalog/`: `entry.py` `LiftEntry` + `lift.json`, `Uncategorized` · `store.py` `Catalog` (scansione libera, alzate, atleti, tipi; modifica = sposta la cartella; `entry_of`, `reorder`, `merge_legacy`) · `placement.py` posizione vs dati
-- `training/coco.py`: export dei frame confermati in COCO keypoints (immagini + json) · `discs_coco.py` dataset COCO dei dischi disegnati
+- `training/coco.py`: export dei frame confermati in COCO keypoints (immagini + json) · `discs_coco.py` dataset COCO dei dischi disegnati · `discs_train.py` addestra RF-DETR Nano ed esporta ONNX (extra `train`)
 - `processing/`: `pipeline.py` `process` · `gaps.py` buchi · `filters.py` Butterworth · `sides.py` lato vicino
 - `angles/`: `compute.py` `compute_angles` · `geometry.py` geometria, segni · `preset.py` caricamento preset
 - `presets/`: squat, deadlift, lunge, power_clean, olympic (`*.yaml`); `__init__.py` segnaposto
