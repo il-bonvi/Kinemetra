@@ -19,6 +19,7 @@ GRAB = 9.0          # pixel dello schermo entro cui si afferra bordo, maniglia o
 MIN_DRAG = 6.0      # sotto, è un clic e non un cerchio nuovo
 RIM_POINTS = 5
 LEAD, OTHER = QColor(255, 80, 200), QColor(70, 200, 255)
+AUTO = QColor(255, 190, 40)         # seguito in automatico, da controllare
 
 
 class DiscEditor(QObject):
@@ -98,6 +99,7 @@ class DiscEditor(QObject):
         self._commit(new)
 
     def _commit(self, discs: list[Disc]) -> None:
+        discs = [replace(d, auto=False) for d in discs]     # toccato a mano: controllato
         self.discs, self.saved, self._work = discs, True, None
         self.edited.emit(list(discs))
         self.view.update()
@@ -232,7 +234,7 @@ class DiscEditor(QObject):
         k = self._k()
         for i, d in enumerate(discs):
             dashed = not self.saved and i < len(self.discs) and self._work is None
-            color = LEAD if d.follow else OTHER
+            color = AUTO if d.auto else LEAD if d.follow else OTHER
             self._shape(p, to_widget(d.cx, d.cy), d, k, color, dashed, i == self.selected)
             if i == self.selected and d.kind != END:
                 h = to_widget(*d.handle())

@@ -196,3 +196,35 @@ def test_drawing_and_results_live_inside_reps(win, monkeypatch):
     assert win.discs.ann.marked() == [0, 10, 14] and win.bar.traj is None
     win.discs.undo()
     assert len(win.discs.ann.marked((30, 49))) == 3
+
+
+@needs_ffmpeg
+def test_follow_button_fills_the_rep_and_one_undo_removes_it(win, monkeypatch):
+    from dataclasses import replace
+
+    from kinemetra.ui import disc_controller
+
+    def fake(read, start, end, disc, keep):
+        assert read(start) is not None
+        for i in range(start + 1, 21):               # poi "incerto"
+            yield i, replace(disc, cx=disc.cx + i, auto=True)
+
+    monkeypatch.setattr(disc_controller, "follow_disc", fake)
+    win.activateWindow()
+    QTest.qWaitForWindowActive(win)
+    _key(win, Qt.Key.Key_T)
+    _key(win, Qt.Key.Key_Q)                           # senza disco: non fa niente
+    assert not win.discs.ann.frames
+    _drag(win, (60, 40), (80, 40))
+    _key(win, Qt.Key.Key_Q)
+    assert win.discs.ann.marked() == list(range(21))
+    QTest.qWait(300)                                  # il salto al frame incerto
+    assert win.discs._index == 21
+    win.player.seek(5)
+    QApplication.processEvents()
+    assert win.view.discs.discs[0].auto and "automatico" in win.bar_panel.discs.status.text()
+    win.discs.confirm(1)                              # controllato
+    assert not win.discs.ann.frames[5][0].auto
+    win.discs.undo()
+    win.discs.undo()
+    assert win.discs.ann.marked() == [0]

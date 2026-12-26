@@ -15,6 +15,7 @@ HELP = ("• Trascina dal centro: nuovo cerchio\n"
         "• 5 punti (pulsante, o Maiusc+clic): ellisse; Ctrl+Z toglie l'ultimo\n"
         "• Ctrl+clic: estremità senza disco\n"
         "• Rosa = da seguire, azzurro = altri dischi\n"
+        "• Giallo = seguito in automatico: controlla; Invio lo conferma\n"
         "• Tratteggiato = proposta, non ancora salvata (X la nasconde)")
 
 
@@ -29,6 +30,7 @@ class DiscSection(Section):
     redo_requested = Signal()
     neighbor_requested = Signal(int)
     clear_rep_requested = Signal()
+    track_requested = Signal()
 
     def __init__(self, parent=None) -> None:
         super().__init__("Disco", parent=parent)
@@ -67,6 +69,8 @@ class DiscSection(Section):
         row.addWidget(self.long)
         lay.addLayout(row)
         lay.addWidget(self.step)
+        lay.addWidget(self._button("Segui fino a fine rep  [Q]", self.track_requested.emit,
+                                   "Dal disco di questo frame va avanti da solo; si ferma se è incerto"))
         grid = QGridLayout()
         for i, (text, slot, tip) in enumerate((
                 ("◀ Disegnato", lambda: self.neighbor_requested.emit(-1), "Frame disegnato precedente"),

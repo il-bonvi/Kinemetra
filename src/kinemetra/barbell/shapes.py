@@ -22,6 +22,7 @@ class Disc:
     angle: float = 0.0
     kind: str = PLATE
     follow: bool = False       # il disco del bilanciere da seguire (al massimo uno per frame)
+    auto: bool = False         # messo dall'inseguimento e non ancora controllato
 
     @property
     def diameter(self) -> float:

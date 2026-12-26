@@ -121,6 +121,7 @@ def build_menus(win) -> None:
     act(b, "Nascondi o mostra la proposta del disco", ["X"],
         lambda: win.discs.active and win.bar_panel.discs.hide_guess.toggle())
     act(b, "Cancella i disegni della rep…", [], lambda: win.discs.active and win.discs.clear_rep())
+    act(b, "Segui il disco fino a fine rep", ["Q"], lambda: win.discs.track())
     act(b, "Disco scelto: è quello da seguire", ["F"], lambda: win.discs.editor.follow_selected())
     for name, key, dx, dy in (("a sinistra", "Left", -1, 0), ("a destra", "Right", 1, 0),
                               ("in alto", "Up", 0, -1), ("in basso", "Down", 0, 1)):

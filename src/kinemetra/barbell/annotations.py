@@ -56,6 +56,11 @@ class Annotations:
         self._edit([(i, list(discs))])
         return True
 
+    def set_frames(self, frames: dict[int, list[Disc]]) -> None:
+        """Più frame in un colpo (un solo annulla)."""
+        if frames:
+            self._edit([(i, list(d)) for i, d in sorted(frames.items())])
+
     def marked(self, span: Span | None = None) -> list[int]:
         """Frame disegnati, in ordine (solo quelli del tratto, se indicato)."""
         return sorted(i for i in self.frames if span is None or span[0] <= i <= span[1])

@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 
-from PySide6.QtCore import QObject, Signal
-from PySide6.QtWidgets import QMessageBox
+from PySide6.QtCore import QObject, Qt, Signal
+from PySide6.QtWidgets import QMessageBox, QProgressDialog
 
 from kinemetra.barbell.annotations import Annotations, load_annotations, save_annotations
+from kinemetra.barbell.disc_follow import follow_disc
+from kinemetra.barbell.shapes import PLATE
+from kinemetra.ui.gray_reader import GrayReader
 from kinemetra.ui.bar_controller import BarController
 from kinemetra.ui.disc_section import DiscSection
 from kinemetra.ui.video_view import VideoView
@@ -42,6 +46,7 @@ class DiscController(QObject):
         s.redo_requested.connect(self.redo)
         s.neighbor_requested.connect(self.goto_neighbor)
         s.clear_rep_requested.connect(self.clear_rep)
+        s.track_requested.connect(self.track)
         s.set_enabled(False)
 
     @property
@@ -117,6 +122,8 @@ class DiscController(QObject):
         else:
             where = ("disegnato" if saved else "proposta nascosta" if hidden
                      else "proposta (tratteggiata)" if discs else "vuoto")
+            if saved and any(d.auto for d in discs):
+                where = "seguito in automatico (controlla)"
             text = f"Rep {number + 1} · frame {self._index + 1}: {where} · {len(drawn)} disegnati nella rep"
         self.section.status.setText(text)
 
@@ -155,13 +162,57 @@ class DiscController(QObject):
             self.ann.clear(span)
             self._changed()
 
+    def track(self) -> None:
+        """Segue il disco di questo frame fino a fine rep. I frame disegnati a mano restano."""
+        number, span = self._rep()
+        if not self.active or span is None:
+            return
+        start = self._index
+        lead = next((d for d in self.ann.frames.get(start, []) if d.follow and d.kind == PLATE), None)
+        if lead is None:
+            self.message.emit("Prima disegna (o conferma con Invio) il disco di questo frame.")
+            return
+        keep = {i: d for i in self.ann.keyframes(span) if i > start
+                for d in self.ann.frames[i] if d.follow and not d.auto}
+        progress = QProgressDialog("Seguo il disco…", "Ferma", start, span[1], self.section)
+        progress.setWindowModality(Qt.WindowModality.WindowModal)
+        progress.setMinimumDuration(400)
+        found, last, cancelled = {}, start, False
+        reader = GrayReader(self.video)
+        try:
+            for i, disc in follow_disc(reader.read, start, span[1], lead, keep):
+                others = [d for d in self.ann.frames.get(i, []) if not d.follow]
+                found[i], last = [disc] + others, i
+                progress.setValue(i)
+                if progress.wasCanceled():
+                    cancelled = True
+                    break
+        finally:
+            reader.close()
+            progress.close()                 # attenzione: chiudere conta come «annullato»
+        while last + 1 in keep:                      # dopo l'ultimo trovato ci sono già disegni tuoi
+            last += 1
+        stop = None if last >= span[1] or cancelled else last + 1
+        # oltre il punto di arresto i vecchi automatici non valgono più
+        if stop is not None:
+            for i in self.ann.marked((stop, span[1])):
+                if any(d.auto for d in self.ann.frames[i]):
+                    found[i] = [d for d in self.ann.frames[i] if not d.auto]
+        self.ann.set_frames(found)
+        self._changed()
+        if stop is not None:
+            self.message.emit(f"Fermato al frame {stop + 1}: disco incerto. Disegnalo lì e premi Q.")
+            self.seek_requested.emit(stop)
+        else:
+            self.message.emit(f"Seguito fino al frame {last + 1}: controlla i cerchi gialli.")
+
     def confirm(self, step: int | None = None) -> None:
         """Salva quello che si vede (anche la proposta) e avanza di `step` (default: passo lungo),
         senza uscire dalla rep; dall'ultimo frame va alla rep successiva."""
         number, span = self._rep()
         if not self.active or span is None:
             return
-        discs = list(self.editor.discs)
+        discs = [replace(d, auto=False) for d in self.editor.discs]
         if not discs:
             self.message.emit("Niente da confermare: disegna il disco.")
             return
