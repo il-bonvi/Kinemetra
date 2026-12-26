@@ -23,6 +23,7 @@ class Trajectory:
     valid: np.ndarray       # (n,) True dove il punto e' misurato o riempito
     fps: float
     label: str
+    ring: np.ndarray | None = None  # (n, 3) ellisse del disco: semiasse lungo, corto, angolo (gradi)
 
 
 def pick(detections: list[Detection], xy: tuple[float, float]) -> Detection:

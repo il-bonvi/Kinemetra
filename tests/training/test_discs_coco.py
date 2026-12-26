@@ -7,7 +7,7 @@ cv2 = pytest.importorskip("cv2")
 
 from kinemetra.barbell.annotations import Annotations, save_annotations
 from kinemetra.barbell.shapes import END, Disc, circle
-from kinemetra.training.discs_coco import export_discs, videos_with_discs
+from kinemetra.training.discs_coco import annotation, export_discs, videos_with_discs
 
 
 def _video(path, ann):
@@ -32,14 +32,14 @@ def test_only_checked_frames_split_by_video(tmp_path):
     videos = videos_with_discs(tmp_path / "cat")
     out = tmp_path / "out"
     report = export_discs(videos, out)
-    assert (report.videos, report.frames, report.discs, report.unchecked, report.val_videos) == (2, 2, 4, 2, 1)
+    assert (report.videos, report.frames, report.discs, report.unchecked, report.val_videos) == (2, 2, 2, 2, 1)
     docs = _read(out)
     assert [len(docs[s]["images"]) for s in ("train", "val")] == [1, 1]
     names = [docs[s]["images"][0]["file_name"] for s in ("train", "val")]
     assert len(set(names)) == 2 and all((out / "images" / s / n).is_file() for s, n in zip(("train", "val"), names))
-    first, cut = docs["train"]["annotations"]
-    assert first["bbox"] == [40, 40, 40, 40] and first["keypoints"] == [60, 60, 2] and first["followed"]
-    assert cut["bbox"] == [130, 40, 30, 40]               # tagliato dal bordo
+    (first,) = docs["train"]["annotations"]                # il disco lontano (150, 60) si ignora
+    assert first["bbox"] == [40, 40, 40, 40] and first["keypoints"] == [60, 60, 2]
+    assert annotation(circle(150, 60, 20, follow=True), 160, 120)["bbox"] == [130, 40, 30, 40]   # tagliato
 
     (out / "images" / "train" / "mia.jpg").write_bytes(b"x")
     export_discs(videos[:1], out)                         # rifare non lascia immagini vecchie

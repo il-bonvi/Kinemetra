@@ -10,9 +10,10 @@ from PySide6.QtGui import QColor, QImage, QPainter, QPen
 from PySide6.QtWidgets import QWidget
 
 from kinemetra.ui.angle_overlay import AngleLabel, paint_angles
+from kinemetra.ui.bar_overlay import paint_bar
 from kinemetra.ui.disc_editor import DiscEditor
 from kinemetra.ui.hit_test import hit
-from kinemetra.ui.overlay_paint import paint_bar, paint_skeleton
+from kinemetra.ui.overlay_paint import paint_skeleton
 from kinemetra.ui.overlay_style import OverlayStyle
 from kinemetra.ui.point_edit import PointEditor
 from kinemetra.ui.zoom import ZoomState
@@ -41,7 +42,7 @@ class VideoView(QWidget):
         self.view_mode = "video"  # video | black (solo scheletro) | side (originale e scheletro)
         self.picking = False
         self.pick_mode = "athlete"  # chi ha chiesto il clic: athlete, bar o scale
-        self._bar: tuple | None = None  # (percorso (n,2), posizione (x,y), diametro, segni)
+        self._bar: tuple | None = None  # (percorso (n,2), posizione (x,y), ellisse, segni, punta)
         self._zs = ZoomState()
         self.editor = PointEditor(self)    # correzione dei punti trascinandoli (scheda Correggi)
         self.discs = DiscEditor(self)
@@ -175,9 +176,11 @@ class VideoView(QWidget):
         self.update()
 
     def set_bar(self, path: np.ndarray | None, current: tuple[float, float] | None = None,
-                diameter: float = 0.0, marks: list[tuple[float, float]] | None = None) -> None:
-        """Traiettoria dell'attrezzo (pixel), posizione corrente con cerchio e punti di scala."""
-        self._bar = None if path is None and not marks else (path, current, diameter, marks or [])
+                ring=0.0, marks: list[tuple[float, float]] | None = None,
+                dot: tuple[float, float] | None = None) -> None:
+        """Traiettoria dell'attrezzo (pixel), posizione corrente con cerchio, punti di scala e punta."""
+        empty = path is None and current is None and dot is None and not marks
+        self._bar = None if empty else (path, current, ring, marks or [], dot)
         self.update()
 
     def idle_cursor(self) -> Qt.CursorShape:
@@ -241,7 +244,8 @@ class VideoView(QWidget):
             p.drawRect(QRectF(self._to_widget(b[0], b[1], left), self._to_widget(b[2], b[3], left)))
         p.setClipRect(rp)
         if self._bar is not None:
-            paint_bar(p, lambda x, y: self._to_widget(x, y, r), *self._bar)
+            path, current, ring, marks, dot = self._bar
+            paint_bar(p, lambda x, y: self._to_widget(x, y, r), path, current, ring, marks, self.style, dot)
         if self._angles:
             paint_angles(p, self._angles, lambda x, y: self._to_widget(x, y, r), self.style, "under")
         if self._skeleton is not None:

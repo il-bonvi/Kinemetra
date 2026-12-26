@@ -139,6 +139,7 @@ class Annotations:
                    cutoff_hz: float = CUTOFF_HZ) -> Trajectory | None:
         """Traiettoria dei tratti indicati (tutto il video se None): ognuno interpolato e filtrato da sé."""
         xy, size = np.full((n, 2), np.nan), np.full(n, np.nan)
+        ring = np.full((n, 3), np.nan)
         for span in [None] if spans is None else spans:
             t = self.track(span)
             if t is None:
@@ -150,12 +151,15 @@ class Annotations:
             part = values[:m]
             smooth = lowpass_zero_phase(part[:, None, :2], np.ones((m, 1), bool), fps, cutoff_hz)[:, 0, :]
             xy[first:first + m] = smooth
-            diam = 2 * (part[:, 2] + np.hypot(part[:, 3], part[:, 4]))
+            mean, half = part[:, 2], np.hypot(part[:, 3], part[:, 4])
+            angle = np.degrees(np.arctan2(part[:, 4], part[:, 3])) / 2 % 180.0
+            ring[first:first + m] = np.column_stack([mean + half, np.maximum(mean - half, 0.0), angle])
+            diam = 2 * (mean + half)
             size[first:first + m] = np.where(diam > 0, diam, np.nan)
         valid = ~np.isnan(xy[:, 0])
         if not valid.any():
             return None
-        return Trajectory(xy, size, valid, fps, LABEL)
+        return Trajectory(xy, size, valid, fps, LABEL, ring)
 
 
 def with_follow(discs: list[Disc], index: int) -> list[Disc]:

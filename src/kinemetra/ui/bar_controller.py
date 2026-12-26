@@ -12,7 +12,9 @@ from kinemetra.barbell.metrics import write_bar_csv
 from kinemetra.barbell.scale import from_reference, from_sizes
 from kinemetra.ingest.probe import VideoInfo
 from kinemetra.ui.bar_graph import BarGraph
+from kinemetra.ui.bar_overlay import bar_shape
 from kinemetra.ui.bar_panel import BarPanel
+from kinemetra.ui.overlay_style import OverlayStyle
 from kinemetra.ui.video_view import VideoView
 
 
@@ -24,6 +26,7 @@ class BarController(QObject):
     def __init__(self, view: VideoView, graph: BarGraph, panel: BarPanel, parent=None) -> None:
         super().__init__(parent)
         self.view, self.graph, self.panel = view, graph, panel
+        self.style_source = OverlayStyle   # cosa mostrare guardando il video (scheda Aspetto)
         self.video: Path | None = None
         self.info: VideoInfo | None = None
         self.traj = None               # la rep corrente: metriche, grafico, disegno
@@ -64,7 +67,7 @@ class BarController(QObject):
         if self.video is None:
             return
         self._ref = []
-        self.view.set_bar(self._path(), self._current(), self._diameter(), [])
+        self.view.set_bar(self._path(), self._current(), self._ring(), [])
         self.view.set_picking(True, "scale")
         self.message.emit("Clicca il primo punto della lunghezza nota.")
 
@@ -79,7 +82,7 @@ class BarController(QObject):
             return
         self._ref.append((x, y))
         if len(self._ref) < 2:
-            self.view.set_bar(self._path(), self._current(), self._diameter(), self._ref)
+            self.view.set_bar(self._path(), self._current(), self._ring(), self._ref)
             self.message.emit("Clicca il secondo punto.")
             return
         self.ref_points = list(self._ref)
@@ -147,24 +150,33 @@ class BarController(QObject):
             return None
         return tuple(t.xy[self._index])
 
-    def _diameter(self) -> float:
+    def _ring(self):
+        """Ellisse del disco in questo frame (0 = non c'è)."""
         t = self.traj
-        if t is None or self._index >= len(t.size) or not np.isfinite(t.size[self._index]):
+        if t is None or t.ring is None or self._index >= len(t.ring) or not np.isfinite(t.ring[self._index]).all():
             return 0.0
-        return float(t.size[self._index])
+        return tuple(t.ring[self._index])
+
+    def redraw(self) -> None:
+        """Cambiata la scelta in Aspetto."""
+        self._draw()
 
     def _draw(self) -> None:
-        if not self.panel.show_overlay.isChecked() and not (self.view.picking and self.view.pick_mode == "scale"):
-            self.view.set_bar(None)
-            return
+        marks = self.ref_points if self.panel.mode() == "points" else []
         if self.view.picking and self.view.pick_mode == "scale":
-            self.view.set_bar(self._path(), self._current(), self._diameter(), self._ref)
-        elif self.traj is None and not self.ref_points:
-            self.view.set_bar(None)
-        else:
-            current = None if self._drawing else self._current()
-            self.view.set_bar(self._path(), current, self._diameter(), self.ref_points
-                              if self.panel.mode() == "points" else [])
+            self.view.set_bar(self._path(), self._current(), self._ring(), self._ref)
+        elif self._drawing:            # si traccia: tutta la rep e i punti di scala; il disco è dell'editor
+            path = self._path() if self.panel.show_overlay.isChecked() else None
+            self.view.set_bar(path, None, 0.0, marks)
+        else:                          # si guarda: decide la scheda Aspetto (di base niente)
+            t = self.traj
+            shape = None if t is None else bar_shape(t.xy, t.ring, self._index, (0, len(t.xy) - 1),
+                                                     self.style_source())
+            if shape is None:
+                self.view.set_bar(None)
+            else:
+                path, current, ring, dot = shape
+                self.view.set_bar(path, current, ring, [], dot)
 
     def export_csv(self) -> None:
         if self.metrics is None or self.video is None:
@@ -175,12 +187,11 @@ class BarController(QObject):
         self.message.emit(f"CSV salvato: {out.name}")
 
     def export_overlay(self):
-        """(path, diametri, validi, punti di scala) per il video annotato, o None senza traiettoria."""
+        """(path, ellissi del disco) di tutte le rep per il video annotato, o None senza traiettoria."""
         t = self.full or self.traj
         if t is None:
             return None
-        marks = self.ref_points if self.panel.mode() == "points" else []
-        return t.xy, t.size, t.valid, list(marks)
+        return t.xy, t.ring
 
     def has_graph(self) -> bool:
         return self.metrics is not None

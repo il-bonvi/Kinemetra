@@ -3,7 +3,7 @@ altrimenti, scorrendo una scheda, si modificano le impostazioni per sbaglio."""
 
 from __future__ import annotations
 
-from PySide6.QtCore import QEvent, QObject
+from PySide6.QtCore import QEvent, QObject, Qt
 from PySide6.QtWidgets import QAbstractSpinBox, QApplication, QComboBox, QWidget
 
 _GUARDED = (QAbstractSpinBox, QComboBox)
@@ -22,6 +22,11 @@ def _guarded(w: QObject | None) -> QWidget | None:
 
 class WheelGuard(QObject):
     def eventFilter(self, obj: QObject, event: QEvent) -> bool:
+        # di suo Qt dà il focus alla casella appena arriva la rotella, prima di questo filtro:
+        # si toglie quel modo di selezionarla, restano il clic e il tasto Tab
+        if (event.type() == QEvent.Type.Polish and isinstance(obj, _GUARDED)
+                and obj.focusPolicy() == Qt.FocusPolicy.WheelFocus):
+            obj.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         if event.type() == QEvent.Type.Wheel:
             target = _guarded(obj)
             focus = QApplication.focusWidget()

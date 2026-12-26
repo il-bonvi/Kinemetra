@@ -1,5 +1,6 @@
 """Dataset COCO dei dischi disegnati a mano, per addestrare il rilevatore.
 
+Si annota solo il disco vicino (quello seguito, rosa): gli altri dischi si ignorano.
 Entrano solo i frame disegnati o confermati: quelli con un disco `auto` (seguito e non controllato)
 restano fuori. Il riquadro viene dall'ellisse, il punto `centro` è il suo centro. Le estremità senza
 disco non hanno un riquadro e non entrano. Addestramento e verifica sono separati per video, mai per
@@ -32,7 +33,6 @@ class Report:
     frames: int = 0
     discs: int = 0
     val_videos: int = 0
-    single: int = 0            # frame con un disco solo: controllare che non ne manchino
     unchecked: int = 0         # frame lasciati fuori perché seguiti e non confermati
     problems: list[str] = field(default_factory=list)
 
@@ -63,7 +63,7 @@ def _split(videos: list[Path]) -> dict[Path, str]:
 
 def annotation(disc: Disc, width: int, height: int) -> dict | None:
     """Riquadro e centro di un disco, ritagliati sull'immagine; None se non c'è nulla da segnare."""
-    if disc.kind != PLATE or disc.a <= 0:
+    if not disc.follow or disc.kind != PLATE or disc.a <= 0:
         return None
     x1, y1, x2, y2 = disc.box()
     x1, y1, x2, y2 = max(0.0, x1), max(0.0, y1), min(float(width), x2), min(float(height), y2)
@@ -74,8 +74,7 @@ def annotation(disc: Disc, width: int, height: int) -> dict | None:
             "bbox": [round(v, 2) for v in (x1, y1, x2 - x1, y2 - y1)],
             "keypoints": [round(disc.cx, 2), round(disc.cy, 2), 2] if inside else [0, 0, 0],
             "num_keypoints": int(inside),
-            "ellipse": [round(v, 2) for v in (disc.cx, disc.cy, disc.a, disc.b, disc.angle)],
-            "followed": disc.follow}
+            "ellipse": [round(v, 2) for v in (disc.cx, disc.cy, disc.a, disc.b, disc.angle)]}
 
 
 def _remove_previous(out: Path) -> None:
@@ -138,7 +137,6 @@ def export_discs(videos: list[Path], out_dir: str | Path,
                                                        "image_id": image_id, **mark})
                         used += 1
                         report.discs += len(marks)
-                        report.single += len(marks) == 1
                 if not pending:
                     break
         except (OSError, RuntimeError, ValueError) as exc:

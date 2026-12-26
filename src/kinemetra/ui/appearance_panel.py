@@ -1,6 +1,6 @@
 """Scheda Aspetto: cosa e come si disegna (scheletro, angoli). Vale in app e nel video esportato.
 
-Ordine delle sezioni (dalla più usata alla più rara): Vista · Scheletro · Lato lontano ·
+Ordine delle sezioni (dalla più usata alla più rara): Vista · Bilanciere · Scheletro · Lato lontano ·
 Linee e punti · Colori · Angoli · Ritocchi sul video. «Esporta» sta fisso in basso.
 """
 
@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QGridLayout
 from kinemetra.ui.angles_box import AnglesBox
 from kinemetra.ui.appearance_colors import ColorLists
 from kinemetra.ui.appearance_style import read_style, write_style
+from kinemetra.ui.bar_box import BarBox
 from kinemetra.ui.kit import Section, set_variant
 from kinemetra.ui.color_button import ColorButton
 from kinemetra.ui.element_edits import ElementEdits
@@ -49,7 +50,7 @@ class AppearancePanel(QWidget):
         side_row.addWidget(QLabel("Lato"))
         side_row.addWidget(self.side, 1)
         lay.addLayout(side_row)
-        self.sections = [self._shown_section(), self._view_section(), self._skeleton_section(), self._far_section(),
+        self.sections = [self._shown_section(), self._view_section(), self._bar_section(), self._skeleton_section(), self._far_section(),
                          self._lines_section(), self._color_section(), self._angles_section(),
                          self._edits_section()]
         for sec in self.sections:
@@ -85,6 +86,13 @@ class AppearancePanel(QWidget):
         self.view_combo.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
         self.view_combo.activated.connect(lambda i: self.view_requested.emit(self.view_combo.itemData(i)))
         sec.form.addRow("Vista", self.view_combo)
+        return sec
+
+    def _bar_section(self) -> Section:
+        sec = Section("Bilanciere")
+        self.bar = BarBox()
+        self.bar.changed.connect(self.changed)
+        sec.add(self.bar)
         return sec
 
     def _skeleton_section(self) -> Section:

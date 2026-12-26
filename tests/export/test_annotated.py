@@ -29,7 +29,7 @@ def _data():
     bad = np.zeros((N, N_POINTS), bool)
     lab = lambda i: [AngleLabel("joint", ((80, 50), (95, 75), (80, 100)), "120°", "#4ea8ff")]  # noqa: E731
     path = np.column_stack([np.full(N, 40.0), 30 + np.arange(N) * 1.0])
-    return OverlayData(pts, bad, lab, path, np.full(N, 20.0), np.ones(N, bool), [])
+    return OverlayData(pts, bad, lab, path, np.full(N, 20.0))
 
 
 def _frames(path):
@@ -170,3 +170,24 @@ def test_custom_and_point_colors_are_used(clip, tmp_path):
                                                 style=st)))[1]
     b, g, r = (fr[..., k].astype(int) for k in range(3))
     assert (g > 150).sum() > 20 and (r > 150).sum() > 5        # linee verdi, punti rossi
+
+
+@needs_ffmpeg
+def test_export_bar_off_growing_and_inside_reps(clip, tmp_path):
+    QApplication.instance() or QApplication([])
+    d = _data()
+    d.bar_spans = [(0, 29)]
+
+    def pink(**kw):
+        fr = _frames(export_annotated(clip, tmp_path / "b.mp4", 25.0, N, (W, H), d,
+                                      ExportOptions(mode="black", skeleton=False, angles=False,
+                                                    style=OverlayStyle(bar_stroke="solid", **kw))))
+        return [int(((f[..., 2] > 120) & (f[..., 1] < 120)).sum()) for f in fr]
+
+    assert max(pink()) == 0                                    # di base spenta
+    grow = pink(bar_path="grow")
+    assert grow[2] < grow[25] and grow[40] == 0                # cresce; fuori dalla rep niente
+    full = pink(bar_path="full")
+    assert full[2] > grow[2] and abs(full[2] - full[25]) < 10
+    assert pink(bar_disc=True)[10] > 0
+    assert pink(bar_path="full", bar_disc=True)[10] > full[10]

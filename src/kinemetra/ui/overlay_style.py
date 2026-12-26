@@ -47,22 +47,26 @@ POINT_STYLES = [("Pieno", "fill"), ("Anello", "ring"), ("Pieno con bordo scuro",
                 ("Pieno con bordo bianco", "white")]
 FAR_LOOKS = [("Automatico (come i punti incerti)", "auto"), ("Come il lato vicino", "normal"),
              ("Attenuato", "faded")]
+BAR_PATHS = [("Nessuna", "off"), ("Si disegna man mano", "grow"), ("Fissa (tutta la rep)", "full")]
+BAR_LINES = [("Continua", "solid"), ("Tratteggiata", "dash"), ("Punteggiata", "dot")]
 UNCERTAIN = [("Tratteggiati", "dashed"), ("Nascosti", "hidden"), ("Come gli altri", "normal")]
 
 
 # Stili rapidi e stili salvati: tutti i campi di aspetto (non lato, parti, intervalli, incerti).
 NOT_LOOK = ("side", "far_mode", "far_ranges", "parts", "uncertain", "hide_distal_uncertain",
-            "vertex_colors", "near_side", "angles_follow_parts", "hidden_angles")
+            "vertex_colors", "near_side", "angles_follow_parts", "hidden_angles", "bar_path", "bar_disc")
 _BASE_LOOK = dict(palette="Standard", point_mode="angle", bone_colors=(), angle_colors=(), bone_width=2.0,
                   width_left=0.0, width_right=0.0, point_size=3.5, point_style="fill", line_opacity=0.9,
                   glow=0.0, shadow=False, bg_color="#000000", show_points=True,
                   angle_scale=1.0, angle_box=True, box_opacity=0.6, arc_show=True, arc_width=2.0,
                   arc_radius=1.0, arc_fill=0.0, arc_under=False, arc_bones=False, bone_widths=(), hidden_bones=(),
-                  point_colors=(), point_sizes=(), hidden_points=(), far_look="auto", far_opacity=0.45, show_hip_center=False)
+                  point_colors=(), point_sizes=(), hidden_points=(), far_look="auto", far_opacity=0.45, show_hip_center=False,
+                  bar_color="#ff50c8", bar_width=2.0, bar_stroke="dot", bar_opacity=1.0, bar_dot=True)
 QUICK_STYLES = {
     "Standard": dict(_BASE_LOOK),
     "Social": dict(_BASE_LOOK, palette="Verde", point_mode="angle", bone_width=4.5, point_size=5.5,
-                   point_style="white", line_opacity=1.0, angle_scale=1.3, arc_width=3.0, arc_under=True),
+                   point_style="white", line_opacity=1.0, angle_scale=1.3, arc_width=3.0, arc_under=True,
+                   bar_width=4.0),
     "Minimale": dict(_BASE_LOOK, palette="Bianco", bone_width=1.5, show_points=False, line_opacity=0.8,
                      angle_box=False),
     "Mocap": dict(_BASE_LOOK, palette="Freddo", point_mode="lines", bone_width=2.5, point_style="ring",
@@ -121,6 +125,14 @@ class OverlayStyle:
     arc_under: bool = False                 # archi sotto lo scheletro (lo scheletro li copre)
     arc_bones: bool = False                 # i segmenti dentro al goniometro prendono il colore dell'angolo
     angles_follow_parts: bool = True        # niente angolo se uno dei suoi punti e' nascosto
+
+    bar_path: str = "off"                   # traiettoria del bilanciere: off | grow | full (vedi BAR_PATHS)
+    bar_disc: bool = False                  # anche il cerchio del disco
+    bar_color: str = "#ff50c8"
+    bar_width: float = 2.0
+    bar_stroke: str = "dot"                 # solid | dash | dot
+    bar_opacity: float = 1.0
+    bar_dot: bool = True                    # pallino in punta alla traiettoria che si disegna
 
     def hides_side(self, name: str) -> bool:
         """Il punto e' dell'altro lato rispetto a quello scelto."""
@@ -247,7 +259,8 @@ class OverlayStyle:
             elif k == "far_ranges":
                 v = tuple((int(a), int(b)) for a, b in v)
             elif k in ("glow", "line_opacity", "box_opacity", "arc_width", "arc_radius", "arc_fill", "width_left", "width_right", "bone_width",
-                       "point_size", "angle_scale", "far_opacity"):
+                       "point_size", "angle_scale", "far_opacity",
+                       "bar_width", "bar_opacity"):
                 v = float(v)
             elif k in ("hidden_angles", "hidden_bones", "hidden_points"):
                 v = tuple(str(x) for x in v)

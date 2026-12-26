@@ -89,7 +89,7 @@ class AnalysisPanel(QWidget):
         adv.form.addRow(self.filter_on, self.cutoff)
         lay.addWidget(adv)
         self.show_angles = QCheckBox("Mostra angoli sul video  [D]")
-        self.show_angles.setChecked(True)
+        self.show_angles.setChecked(False)
         view = Section("Sul video")
         view.form.addRow(self.skeleton)
         view.form.addRow(self.show_angles)

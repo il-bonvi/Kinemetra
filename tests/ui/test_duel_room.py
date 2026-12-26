@@ -26,6 +26,54 @@ def _load_done(room):
         QApplication.processEvents()
 
 
+def _check_bar(room):
+    """Traiettoria nel confronto: spenta di base, poi nei due modi, con il colore del lato."""
+    from kinemetra.barbell.annotations import Annotations, with_follow
+    from kinemetra.barbell.shapes import circle
+    from kinemetra.ui.duel_bar import bar_track
+
+    a, b = room.slots
+    ann = Annotations()
+    for i in range(0, 46, 5):
+        ann.set_frame(i, with_follow([circle(80, 90 - i, 12)], 0))
+    for s in (a, b):
+        assert s.track is None
+        s.track = ann.trajectory(len(s.full.points), s.full.fps, [(r.start, r.end) for r in s.reps])
+    assert bar_track(a.path, a.full.fps, len(a.full.points), a.reps) is None     # nessun file: niente
+    room.bar.reset_style()
+    room.refresh()
+    assert a.view._bar is None
+    room.clock.seek(10)
+    room.bar.choose(path="grow")
+    path, current, _diameter, marks, dot = a.view._bar
+    assert current is None and dot is not None and marks == [] and 1 < len(path) < 21
+    assert a.view.style.bar_color == room.bar.look().bar_color != a.color     # mai come lo scheletro
+    room.bar.choose(disc=True)
+    assert a.view._bar[1] is not None
+    room.over_chip.setChecked(True)
+    assert all(p.bar is not None for p in room.canvas.poses)
+    colors = [p.style.bar_color for p in room.canvas.poses]
+    assert colors == [p.color for p in room.canvas.poses]            # di base come lo scheletro
+    assert {p.style.bar_stroke for p in room.canvas.poses} == {"dot"}
+    room.bar.set_value("stroke", "dash")                             # stile cambiato da dentro il confronto
+    room.bar.set_value("width", 6.0)
+    room.bar.set_value("color_A", "#112233")
+    first = room.canvas.poses[0].style
+    assert (first.bar_stroke, first.bar_width, first.bar_color) == ("dash", 6.0, "#112233")
+    room.bar.reset_style()
+    first = room.canvas.poses[0].style
+    assert (first.bar_stroke, first.bar_color) == ("dot", a.color)
+    room.canvas.grab()
+    room.bar.choose(path="off", disc=False)
+    assert all(p.bar is None for p in room.canvas.poses)
+    room.side_chip.setChecked(True)
+    assert a.view._bar is None
+    for s in (a, b):
+        s.track = None
+    room.refresh()
+    room.clock.seek(0)
+
+
 @needs_ffmpeg
 def test_dal_video_alla_stanza_affiancati_e_sovrapposti(win, clip, monkeypatch):  # noqa: F811
     _open(win, clip)
@@ -65,6 +113,7 @@ def test_dal_video_alla_stanza_affiancati_e_sovrapposti(win, clip, monkeypatch):
     assert len(a.view._angles) == len(room.graphs.visible_keys()) and len(b.view._angles) > 0
     room.gonio_chip.setChecked(False)
     assert "%" in room.time.text() and " s" in room.time.text()
+    _check_bar(room)
     plot = room.graphs.plots["knee"]
     plot.setXRange(10, 20)
     plot.recenter_btn.click()

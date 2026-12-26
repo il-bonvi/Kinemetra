@@ -19,9 +19,6 @@ def summary(r: Report, out: Path) -> str:
                 f"({r.val_videos} tenuti per la verifica).\n{out}")
         if r.videos < 2:
             text += "\n\nCon un solo video non c'è verifica: servono almeno due video diversi."
-        if r.single:
-            text += (f"\n\n{r.single} frame hanno un disco solo: se nell'immagine se ne vedono altri, "
-                     "segnali tutti, altrimenti il modello impara che sono sfondo.")
     if r.unchecked:
         text += f"\n\n{r.unchecked} frame gialli (non confermati) lasciati fuori."
     if r.problems:

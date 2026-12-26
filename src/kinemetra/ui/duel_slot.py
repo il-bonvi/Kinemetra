@@ -11,6 +11,7 @@ from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QStackedWidget, QVBox
 from kinemetra.compare import Lift
 from kinemetra.reps import RepList
 from kinemetra.superpose import rep_lift
+from kinemetra.ui.duel_bar import bar_track
 from kinemetra.ui.duel_picker import Choice, VideoPicker
 from kinemetra.ui.kit import Button, Chip, FlowLayout
 from kinemetra.ui.video_view import VideoView
@@ -25,6 +26,7 @@ class DuelSlot(QFrame):
         self.tag, self.color = tag, color
         self.full: Lift | None = None       # tutto il video
         self.reps = RepList()
+        self.track = None                  # traiettoria del bilanciere (dischi disegnati)
         self.rep: int | None = None         # None = video intero
         self.path: Path | None = None       # video di lavoro
         self.source = ""                    # percorso scelto (per ricaricare)
@@ -68,7 +70,7 @@ class DuelSlot(QFrame):
         self.rep_row.hide()
         self.change.hide()
         self.title.setText("Scegli un video")
-        self.full = self.path = None
+        self.full = self.path = self.track = None
         self.source = ""
         self.changed.emit()
 
@@ -76,6 +78,7 @@ class DuelSlot(QFrame):
     def set_loaded(self, source: str, title: str, lift: Lift, working: Path, reps: RepList,
                    rep: int | None = 0) -> None:
         self.source, self.path, self.full, self.reps = source, Path(working), lift, reps
+        self.track = None if lift.points is None else bar_track(self.path, lift.fps, len(lift.points), reps)
         self.title.setText(title)
         self.title.setToolTip(title)
         for c in self.chips:

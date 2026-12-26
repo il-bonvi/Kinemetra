@@ -5,12 +5,14 @@ from __future__ import annotations
 from collections.abc import Callable
 from pathlib import Path
 
+import numpy as np
 from PySide6.QtCore import QSettings, Qt, Signal
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QSplitter, QVBoxLayout, QWidget
 
 from kinemetra.compare import align, match_keys
 from kinemetra.superpose import anchor, frames_at, n_steps, superpose
+from kinemetra.ui.duel_bar import DuelBar, place
 from kinemetra.ui.compare_plot import COLOR_A, COLOR_B
 from kinemetra.ui.duel_canvas import SkeletonCanvas
 from kinemetra.ui.duel_clock import Clock
@@ -39,6 +41,8 @@ class DuelRoom(QWidget):
         self.params, self.say = params, say
         self.skeleton = DuelSkeleton(look, say, self)
         self.skeleton.changed.connect(self._skeleton_changed)
+        self.bar = DuelBar(look, say, self)
+        self.bar.changed.connect(self._bar_changed)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.clock = Clock(self)
         self.loader = DuelLoader(params, self)
@@ -60,6 +64,9 @@ class DuelRoom(QWidget):
         self.video_chip, self.far_chip, self.gonio_chip = head.video_chip, head.far_chip, head.gonio_chip
         self.skeleton_btn = head.skeleton_btn
         self.skeleton_btn.clicked.connect(lambda _c=False: self._skeleton_menu())
+        self.bar.anchor = head.bar_btn
+        head.bar_btn.clicked.connect(
+            lambda _c=False: self.bar.popup(head.bar_btn.mapToGlobal(head.bar_btn.rect().bottomLeft())))
 
         self.slot_split = QSplitter(Qt.Orientation.Horizontal)
         for s in self.slots:
@@ -191,7 +198,18 @@ class DuelRoom(QWidget):
     def _fit(self, a, b) -> None:
         """Inquadratura dei sovrapposti, con margine: muovendo la scala la vista resta ferma."""
         self._room_for = max(self._scale * 1.05, 1.3) if self.overlaid else 1.0
-        self.canvas.set_box(superpose(a, b, "linear", self._room_for).box())
+        x0, x1, y0, y1 = superpose(a, b, "linear", self._room_for).box()
+        for n, (slot, lift) in enumerate(zip(self.slots, (a, b))):     # il bilanciere non deve uscire
+            if slot.track is None:
+                continue
+            flip = n == 1 and a.facing * b.facing < 0
+            moved = place((slot.track.xy[lift.start:lift.end + 1], None, (0.0, 0.0, 0.0), None), self._origins[n], flip,
+                          self._room_for if n == 1 else 1.0)[0]
+            moved = moved[np.isfinite(moved).all(axis=1)]
+            if len(moved):
+                x0, y0 = min(x0, moved[:, 0].min()), min(y0, moved[:, 1].min())
+                x1, y1 = max(x1, moved[:, 0].max()), max(y1, moved[:, 1].max())
+        self.canvas.set_box((float(x0), float(x1), float(y0), float(y1)))
 
     def _scale_changed(self) -> None:
         if self._pair is None:
@@ -204,6 +222,10 @@ class DuelRoom(QWidget):
     def _skeleton_menu(self) -> None:
         videos = [(s.tag, s.path) for s in self.slots if s.path is not None]
         self.skeleton.show_parts(videos, self.skeleton_btn.mapToGlobal(self.skeleton_btn.rect().bottomLeft()))
+
+    def _bar_changed(self) -> None:
+        self.bar.check(self.slots)
+        self._redraw()
 
     def _canvas_clicked(self, found: list, pos) -> None:
         shown = [s for s, lift in zip(self.slots, self._pair or ()) if lift is not None]

@@ -133,6 +133,8 @@ def test_angle_labels_follow_table_checks_and_toggle(win, clip):
     an.analyze()
     _wait(win)
     win.player.seek(25)
+    assert win.view._angles == []                  # all'apertura gli angoli sul video sono spenti
+    win.analysis_panel.show_angles.setChecked(True)
     kinds = {lab.kind for lab in win.view._angles}
     assert {"joint", "segment", "lines"} <= kinds
     n = len(win.view._angles)

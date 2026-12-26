@@ -1,4 +1,5 @@
 import os
+import shutil
 
 import numpy as np
 import pytest
@@ -58,7 +59,14 @@ def test_scale_metrics_and_csv(win, clip):
     assert win.bar_panel.table.item(0, 1).text().endswith("cm")
     assert not win.bar_graph.isHidden() and win.graph.isHidden()
     win.player.seek(25)
-    assert win.view._bar is not None and win.view._bar[1] is not None
+    assert win.view._bar is None                          # guardando il video, di base non si vede nulla
+    box = win.appearance.bar
+    box.path.setCurrentIndex(box.path.findData("grow"))
+    assert len(win.view._bar[0]) == 26 and win.view._bar[1] is None and win.view._bar[4] is not None
+    box.disc.setChecked(True)
+    assert win.view._bar[1] is not None and win.view._bar[4] is None
+    box.path.setCurrentIndex(box.path.findData("full"))
+    assert len(win.view._bar[0]) == 50
     # scala da due punti: 100 px = 1000 mm -> 30 px = 0,30 m
     bar.start_scale_pick()
     assert win.view.pick_mode == "scale"
@@ -100,6 +108,8 @@ def test_export_annotated_video_from_window(win, clip, tmp_path, monkeypatch):
 def test_hide_trajectory_and_drop_it_with_the_drawings(win, clip):
     _draw_lift(win, clip)
     bar = win.bar
+    win.discs.set_active(True)                                # mentre si disegna decide la casella
+    assert win.view._bar is not None
     win.bar_panel.show_overlay.setChecked(False)              # nascondi: i dati restano
     assert win.view._bar is None and bar.traj is not None and bar.metrics is not None
     win.bar_panel.show_overlay.setChecked(True)
@@ -108,3 +118,37 @@ def test_hide_trajectory_and_drop_it_with_the_drawings(win, clip):
         win.discs.undo()
     assert bar.traj is None and bar.metrics is None and win.view._bar is None
     assert win.bar_panel.table.item(0, 1).text() == "—" and win.bar_graph.isHidden()
+
+
+def test_bar_box_starts_dotted():
+    from kinemetra.ui.bar_box import BarBox
+    from kinemetra.ui.overlay_style import OverlayStyle
+    QApplication.instance() or QApplication([])
+    box = BarBox()
+    assert box.values()["bar_stroke"] == "dot" == OverlayStyle().bar_stroke and box.values()["bar_path"] == "off"
+
+
+@needs_ffmpeg
+def test_bar_and_angles_choice_is_saved_with_the_video(win, clip, tmp_path):
+    first = clip
+    other = tmp_path / "altro" / "due.mp4"
+    other.parent.mkdir()
+    shutil.copy(clip, other)
+
+    def _open(w, path):
+        w.open_path(str(path))
+        _wait(w)
+
+    _open(win, first)
+    box = win.appearance.bar
+    box.path.setCurrentIndex(box.path.findData("grow"))
+    box.disc.setChecked(True)
+    box.line.setCurrentIndex(box.line.findData("dash"))
+    win.analysis_panel.show_angles.setChecked(True)
+    _open(win, other)                                   # mai impostato: tutto spento
+    st = win.appearance.style()
+    assert (st.bar_path, st.bar_disc, win.analysis_panel.show_angles.isChecked()) == ("off", False, False)
+    _open(win, first)
+    st = win.appearance.style()
+    assert (st.bar_path, st.bar_disc, st.bar_stroke) == ("grow", True, "dash")
+    assert box.values()["bar_path"] == "grow" and win.analysis_panel.show_angles.isChecked()

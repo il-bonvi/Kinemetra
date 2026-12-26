@@ -81,3 +81,11 @@ def test_bar_end_point_has_no_diameter():
     t = ann.trajectory(10, 30.0)
     assert t.valid.sum() == 1 and np.isnan(t.size[3])
     assert Annotations().trajectory(10, 30.0) is None
+
+
+def test_trajectory_keeps_the_drawn_ellipse():
+    ann = Annotations()
+    for i in (0, 10):
+        ann.set_frame(i, [Disc(50, 50 - i, 20, 10, 30.0, follow=True)])
+    t = ann.trajectory(11, 30.0)
+    assert t.ring[0] == pytest.approx([20, 10, 30]) and t.ring[5] == pytest.approx([20, 10, 30])
