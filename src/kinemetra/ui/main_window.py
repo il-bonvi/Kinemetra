@@ -23,6 +23,7 @@ from kinemetra.ui.command_palette import CommandPalette
 from kinemetra.ui.video_overlays import ContextBar, Hud
 from kinemetra.ui.duel_room import DuelRoom
 from kinemetra.ui.duel_picker import Choice
+from kinemetra.ui.disc_export import export_disc_dataset
 from kinemetra.ui.editor_view import EditorView
 from kinemetra.ui.fade_stack import FadeStack
 from kinemetra.ui.graph import AngleGraph
@@ -127,10 +128,12 @@ class MainWindow(JobMixin, QMainWindow):
         self.bar.message.connect(self.statusBar().showMessage)
         self.bar.seek_requested.connect(lambda i: (self.player.pause(), self.player.seek(i)))
         self.bar.state_changed.connect(self._update_graphs)
+        self.bar_panel.dataset_requested.connect(lambda: export_disc_dataset(self))
         self.bar_panel.graph_place_toggled.connect(lambda: self._place_bar_graph(not self.bar_below))
         self._place_bar_graph(QSettings("Kinemetra", "Kinemetra").value("bar_graph_below", "0") == "1")
         self.discs = DiscController(self.view, self.bar_panel.discs, self.bar, lambda: self.reps.reps, self)
         self.discs.message.connect(self.statusBar().showMessage)
+        self.discs.marks_changed.connect(self.timeline.set_discs)
         self.view.discs.pressed.connect(lambda: self.player.pause())
         self.discs.seek_requested.connect(lambda i: (self.player.pause(), self.player.seek(i)))
         self.side.currentChanged.connect(

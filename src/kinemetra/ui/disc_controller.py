@@ -20,6 +20,7 @@ from kinemetra.ui.video_view import VideoView
 class DiscController(QObject):
     message = Signal(str)
     seek_requested = Signal(int)
+    marks_changed = Signal(object, object)   # frame disegnati, frame da controllare (per la timeline)
 
     def __init__(self, view: VideoView, section: DiscSection, bar: BarController, reps, parent=None) -> None:
         """`reps`: funzione che dà le ripetizioni del video (si disegna solo dentro di esse)."""
@@ -144,6 +145,8 @@ class DiscController(QObject):
         """Risultati della rep corrente; sul video esportato e per la scala valgono tutte."""
         spans = [(r.start, r.end) for r in self.reps()]
         number, self._span = self._rep()
+        auto = [i for i in self.ann.marked() if any(d.auto for d in self.ann.frames[i])]
+        self.marks_changed.emit([i for i in self.ann.marked() if i not in set(auto)], auto)
         current = self.ann.trajectory(self.n, self.fps, [self._span]) if self._span else None
         self.bar.set_manual(current, self.ann.trajectory(self.n, self.fps, spans),
                             None if number is None else number + 1)

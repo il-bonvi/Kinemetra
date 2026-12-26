@@ -20,6 +20,7 @@ class BarPanel(QWidget):
     csv_requested = Signal()
     overlay_toggled = Signal(bool)
     graph_place_toggled = Signal()
+    dataset_requested = Signal()
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
@@ -78,6 +79,8 @@ class BarPanel(QWidget):
         self._csv = self._btn("Esporta CSV  [Ctrl+Maiusc+B]", self.csv_requested.emit, "Il CSV della rep in cui ti trovi")
         metrics.add(self._csv)
         lay.addWidget(metrics)
+        lay.addWidget(self._btn("Esporta dataset dischi…", self.dataset_requested.emit,
+                                "Immagini e annotazioni di tutti i video del catalogo, per addestrare il modello"))
         lay.addStretch(1)
         self._mark.hide()
         self.set_enabled(False)

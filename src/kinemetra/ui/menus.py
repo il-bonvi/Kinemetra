@@ -6,6 +6,7 @@ import json
 
 from PySide6.QtGui import QAction, QKeySequence
 
+from kinemetra.ui.disc_export import export_disc_dataset
 from kinemetra.catalog import UNCATEGORIZED, is_uncategorized
 from kinemetra.ui import catalog_flow
 
@@ -129,6 +130,7 @@ def build_menus(win) -> None:
             act(b, f"Disco scelto: {k} px {name}", [prefix + key],
                 lambda x=dx * k, y=dy * k: win.discs.nudge(x, y))
     act(b, "Esporta traiettoria in CSV", ["Ctrl+Shift+B"], win.bar.export_csv)
+    act(b, "Esporta il dataset dei dischi…", [], lambda: export_disc_dataset(win))
 
 
 # voci che servono solo con un video aperto, nei menu che restano visibili in Libreria

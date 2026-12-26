@@ -6,9 +6,12 @@ from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import QWidget
 
+from kinemetra.ui.disc_editor import AUTO, LEAD
+
 _IN, _OUT, _KEY = QColor(60, 190, 110), QColor(240, 150, 50), QColor(220, 90, 220)
 _REP = QColor(80, 160, 255)
 _CONFIRMED, _PENDING = QColor(80, 200, 120), QColor(255, 170, 40)   # frame rivisti (scheda Correggi)
+_DISC, _DISC_AUTO = LEAD, AUTO   # dischi disegnati: stessi colori del disegno sul video
 
 
 class Timeline(QWidget):
@@ -32,6 +35,8 @@ class Timeline(QWidget):
         self._key_names: list[str] = []
         self._confirmed: list[int] = []
         self._pending: list[int] = []
+        self._discs: list[int] = []
+        self._discs_auto: list[int] = []
         self._reps: list[tuple[int, int]] = []
         self._rep: int | None = None
         self._grab: tuple[int, str] | None = None     # bordo di rep preso col mouse
@@ -45,12 +50,18 @@ class Timeline(QWidget):
         self._segments = []
         self._keys, self._key_names = [], []
         self._confirmed, self._pending = [], []
+        self._discs, self._discs_auto = [], []
         self._reps, self._rep = [], None
         self.update()
 
     def set_reviewed(self, confirmed: list[int], pending: list[int]) -> None:
         """Frame confermati (verde) e corretti ma da confermare (arancione), come tacche in alto."""
         self._confirmed, self._pending = list(confirmed), list(pending)
+        self.update()
+
+    def set_discs(self, drawn: list[int], auto: list[int]) -> None:
+        """Frame coi dischi disegnati (rosa) e seguiti da controllare (giallo): riga sottile sopra la barra."""
+        self._discs, self._discs_auto = list(drawn), list(auto)
         self.update()
 
     def set_reps(self, reps: list[tuple[int, int]], current: int | None) -> None:
@@ -109,6 +120,9 @@ class Timeline(QWidget):
         for frames, color in ((self._pending, _PENDING), (self._confirmed, _CONFIRMED)):
             for f in frames:                              # tacca larga almeno 2 pixel, anche con molti frame
                 p.fillRect(QRectF(self._x(f), t.top() + 1, max(2.0, self._x(f + 1) - self._x(f)), 7), color)
+        for frames, color in ((self._discs, _DISC), (self._discs_auto, _DISC_AUTO)):
+            for f in frames:
+                p.fillRect(QRectF(self._x(f), t.top() - 4, max(2.0, self._x(f + 1) - self._x(f)), 3), color)
         p.setPen(QPen(_KEY, 2))
         p.setBrush(_KEY)
         for k in self._keys:  # punti chiave

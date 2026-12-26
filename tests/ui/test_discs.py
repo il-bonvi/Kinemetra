@@ -7,7 +7,8 @@ pytest.importorskip("PySide6")
 pytest.importorskip("cv2")
 pytest.importorskip("pyqtgraph")
 
-from PySide6.QtCore import QPoint, Qt
+from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
+from PySide6.QtGui import QMouseEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
@@ -228,3 +229,61 @@ def test_follow_button_fills_the_rep_and_one_undo_removes_it(win, monkeypatch):
     win.discs.undo()
     win.discs.undo()
     assert win.discs.ann.marked() == [0]
+
+
+@needs_ffmpeg
+def test_dataset_export_from_the_window(win, tmp_path, monkeypatch):
+    from kinemetra.ui import disc_export
+
+    said = []
+    monkeypatch.setattr(disc_export.catalog_flow, "saved", lambda: None)
+    monkeypatch.setattr(disc_export.QFileDialog, "getExistingDirectory", lambda *a: str(tmp_path / "ds"))
+    monkeypatch.setattr(disc_export.QMessageBox, "information", lambda _w, _t, text: said.append(text))
+    win.show_panel(win.bar_panel)
+    win.discs.set_active(True)
+    _drag(win, (60, 40), (80, 40))
+    disc_export.export_disc_dataset(win)
+    assert said and "1 frame e 1 dischi" in said[0]
+    assert len(list((tmp_path / "ds" / "dischi").rglob("*.jpg"))) == 1
+
+
+@needs_ffmpeg
+def test_timeline_marks_frames_with_discs(win):
+    win.discs.set_active(True)
+    win.player.seek(0)
+    QApplication.processEvents()
+    _drag(win, (60, 40), (80, 40))
+    assert win.timeline._discs == [0] and win.timeline._discs_auto == []
+    win.discs.confirm(10)
+    QApplication.processEvents()
+    win.discs.confirm(10)
+    assert win.timeline._discs == [0, 10]
+    win.discs.undo()
+    assert win.timeline._discs == [0]
+
+
+@needs_ffmpeg
+def test_press_and_drag_on_bar_graph_moves_video(win):
+    win.discs.set_active(True)
+    for frame in (0, 40):
+        win.player.seek(frame)
+        QApplication.processEvents()
+        _drag(win, (60, 80 - frame), (80, 80 - frame))
+    win.show_panel(win.bar_panel)
+    QTest.qWait(400)
+    g = win.bar_graph
+    assert g.isVisible()
+
+    def at(frame):
+        return g.mapFromScene(g.p_v.vb.mapViewToScene(QPointF(frame / win.player.fps, 0)))
+
+    QTest.mousePress(g.viewport(), LEFT, Qt.KeyboardModifier.NoModifier, at(10))
+    assert win.discs._index == 10
+    for frame in (20, 30):
+        move = QMouseEvent(QEvent.Type.MouseMove, QPointF(at(frame)), QPointF(g.viewport().mapToGlobal(at(frame))),
+                           Qt.MouseButton.NoButton, LEFT, Qt.KeyboardModifier.NoModifier)
+        QApplication.sendEvent(g.viewport(), move)
+        QApplication.processEvents()
+        assert win.discs._index == frame
+        assert g._cursors[0].value() == pytest.approx(frame / win.player.fps)
+    QTest.mouseRelease(g.viewport(), LEFT, Qt.KeyboardModifier.NoModifier, at(30))
