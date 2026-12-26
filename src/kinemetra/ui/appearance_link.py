@@ -43,24 +43,39 @@ def save_look(win) -> None:
     try:
         data = win.appearance.style().to_dict()
         data["hidden_curves"] = sorted(win.analysis_panel.hidden_curves)
+        data["show_angles"] = win.analysis_panel.show_angles.isChecked()
         look_path(win.working).write_text(json.dumps(data), encoding="utf-8")
     except OSError:
         pass
 
 
+_HIDDEN = dict(bar_path="off", bar_disc=False)     # un video mai impostato parte dal solo scheletro
+
+
+def _set_angles(win, on: bool) -> None:
+    box = win.analysis_panel.show_angles
+    box.blockSignals(True)          # senza salvare: lo stile non è ancora quello di questo video
+    box.setChecked(on)
+    box.blockSignals(False)
+
+
 def load_look(win) -> None:
-    """All'apertura di un video: ripristina l'aspetto salvato per quel video (altrimenti quello attuale)."""
+    """All'apertura di un video: ripristina l'aspetto salvato per quel video, traiettoria, disco e angoli
+    compresi. Se non ne ha, resta lo stile attuale ma con quei tre spenti."""
     win.appearance.set_fps(win.player.fps)
+    _set_angles(win, False)
     p = look_path(win.working)
-    if not p.is_file():
-        win.appearance.set_style(replace(win.appearance.style(), far_ranges=()))  # gli intervalli sono del video
+    if not p.is_file():               # gli intervalli sono del video
+        win.appearance.set_style(replace(win.appearance.style(), far_ranges=(), **_HIDDEN))
         return
     try:
         data = json.loads(p.read_text(encoding="utf-8"))
         st = OverlayStyle.from_dict(data)
-        if "hidden_curves" in data:       # prima dello stile: applicarlo riscrive il file
+        _set_angles(win, bool(data.get("show_angles", False)))   # prima dello stile, che riscrive il file
+        if "hidden_curves" in data:
             win.analysis_panel.set_hidden_curves({str(k) for k in data["hidden_curves"]})
         win.appearance.set_style(st)
         win.analysis.redraw_curves()
     except Exception:             # file di aspetto rovinato o di un'altra versione: si ignora
+        win.appearance.set_style(replace(win.appearance.style(), **_HIDDEN))
         win.statusBar().showMessage("Impostazioni di aspetto di questo video non leggibili: uso quelle attuali.")

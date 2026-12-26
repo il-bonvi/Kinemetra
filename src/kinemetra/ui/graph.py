@@ -30,6 +30,7 @@ class AngleGraph(pg.PlotWidget):
         self.setLabel("left", "angolo 2D (°)")
         self.showGrid(x=True, y=True, alpha=0.2)
         self.setMenuEnabled(False)
+        self.hideButtons()                      # niente «A» (scala automatica)
         self.setMouseEnabled(x=False, y=False)
         self._cursor = pg.InfiniteLine(angle=90, pen=pg.mkPen("w", width=1.5))
         self.addItem(self._cursor)

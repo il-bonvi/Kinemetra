@@ -19,8 +19,8 @@ class TopBar(QFrame):
         self.context = QLabel("")
         self.context.setObjectName("Muted")
         self.strip = ps.ProgressStrip()
-        self.palette_btn = Button("Comandi  Ctrl+P", "ghost", tip="Cerca un comando (Ctrl+P)")
-        self.export_btn = Button("Esporta video…", "secondary", tip="Esporta il video annotato (Ctrl+Maiusc+V)")
+        self.palette_btn = Button("Comandi\n[Ctrl+P]", "ghost", tip="Cerca un comando (Ctrl+P)")
+        self.export_btn = Button("Esporta video…\n[Ctrl+Maiusc+V]", "secondary", tip="Esporta il video annotato (Ctrl+Maiusc+V)")
         self.primary = Button("Analizza", "primary")
         self.primary.hide()
         self._key = ""
@@ -44,5 +44,5 @@ class TopBar(QFrame):
         self.primary.setVisible(sug is not None)
         self.export_btn.setVisible(sug is None or sug[1] != "export")
         if sug:
-            self.primary.setText(sug[0])
+            self.primary.setText(sug[0].replace("  [", "\n["))       # scorciatoia a capo: resta stretto
             self._key = sug[1]

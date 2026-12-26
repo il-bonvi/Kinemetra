@@ -26,9 +26,9 @@ def test_section_open_close():
 def test_appearance_sections_order_and_defaults():
     ap = AppearancePanel()
     titles = [s.head.text() for s in ap.sections]
-    assert titles == ["Angoli e grafico", "Vista", "Scheletro", "Aspetto del lato lontano", "Linee e punti",
+    assert titles == ["Angoli e grafico", "Vista", "Bilanciere", "Scheletro", "Aspetto del lato lontano", "Linee e punti",
                       "Segmenti e angoli", "Valori e archi", "Ritocchi sul video"]
-    assert [s.is_open() for s in ap.sections] == [True, True, True, False, False, False, False, False]
+    assert [s.is_open() for s in ap.sections] == [True, True, True, True, False, False, False, False, False]
 
 
 def test_far_section_only_with_both_sides():

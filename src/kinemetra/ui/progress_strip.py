@@ -22,10 +22,10 @@ def suggestion(has_video: bool, analysed: bool, pending: int) -> tuple[str, str]
     if not has_video:
         return None
     if not analysed:
-        return "Analizza", "analyze"
+        return "Analizza  [Ctrl+R]", "analyze"
     if pending:
         return f"Correggi ({pending} da confermare)", "confirm"
-    return "Esporta video…", "export"
+    return "Esporta video…  [Ctrl+Maiusc+V]", "export"
 
 
 class ProgressStrip(QWidget):

@@ -36,6 +36,7 @@ class EditorView(QWidget):
         cl.addWidget(graph, 1)
         cl.addWidget(bar_graph, 1)
         cl.addWidget(band)
+        self._center, self._bar_graph = cl, bar_graph
         self.split = QSplitter(Qt.Orientation.Horizontal)
         self.split.setChildrenCollapsible(False)
         self.split.addWidget(center)
@@ -57,6 +58,16 @@ class EditorView(QWidget):
         lay.addLayout(body, 1)
         self.rail.picked.connect(lambda i: self.side.open(i) if i >= 0 else self.side.close())
         self.side.currentChanged.connect(self.rail.set_current)
+
+    def dock_bar_graph(self, section, below: bool) -> None:
+        """Grafico del bilanciere sotto il video oppure nella `section` del pannello."""
+        graph = self._bar_graph
+        if below:
+            self._center.insertWidget(self._center.count() - 1, graph, 1)
+            graph.setMinimumHeight(230)
+        else:
+            section.add(graph)
+            graph.setMinimumHeight(280)
 
     def show_tool(self, i: int) -> None:
         self.side.open(i)

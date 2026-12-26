@@ -10,6 +10,7 @@ from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import QWidget
 
 from kinemetra.pose.skeleton import BONES, INDEX
+from kinemetra.ui.bar_overlay import paint_bar
 from kinemetra.ui.hit_test import hit
 from kinemetra.ui.overlay_style import BONE_PART, POINT_PART, OverlayStyle
 
@@ -24,6 +25,7 @@ class Pose:
     color: str
     side: str           # lato vicino: "left" | "right"
     style: OverlayStyle = OverlayStyle()    # parti, linee e punti tolti
+    bar: tuple | None = None                # (percorso, disco, ellisse, punta) nelle stesse coordinate
 
 
 def bones_for(side: str, both: bool) -> list[tuple[int, int]]:
@@ -94,6 +96,10 @@ class SkeletonCanvas(QWidget):
         p.setPen(QPen(QColor(120, 120, 120, 90), 1, Qt.PenStyle.DashLine))
         p.drawLine(QPointF(0, origin.y()), QPointF(self.width(), origin.y()))
         p.drawLine(QPointF(origin.x(), 0), QPointF(origin.x(), self.height()))
+        for pose in self.poses:                                  # sotto gli scheletri
+            if pose.bar is not None:
+                path, current, ring, dot = pose.bar
+                paint_bar(p, self.map, path, current, ring, style=pose.style, dot=dot)
         for pose in self.poses:
             self._paint(p, pose)
 

@@ -44,6 +44,9 @@ class DuelHeader(QHBoxLayout):
         self.skeleton_btn = chip("Scheletro ▾", "Parti, linee e punti di A e B (salvati in ogni video)")
         self.skeleton_btn.setCheckable(False)
         self.addWidget(self.skeleton_btn)
+        self.bar_btn = chip("Traiettoria ▾", "Traiettoria del bilanciere e disco, dai dischi disegnati")
+        self.bar_btn.setCheckable(False)
+        self.addWidget(self.bar_btn)
         self.metrics_chip = chip("Metriche", "Tabella A, B e differenza, con esportazione CSV",
                                  saved.value("duel/metrics", False, type=bool))
         self.addWidget(self.metrics_chip)

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from kinemetra.superpose import pose_at
+from kinemetra.ui.duel_bar import place
 from kinemetra.ui.duel_canvas import Pose
 from kinemetra.ui.duel_graphs import angle_labels
 from kinemetra.ui.duel_skeleton import angle_shown
@@ -16,8 +17,11 @@ def draw_overlay(room, frames) -> None:
     mirror = a.facing * b.facing < 0
     poses = []
     for slot, lift, f, origin, flip in zip(room.slots, (a, b), frames, room._origins, (False, mirror)):
-        xy, bad = pose_at(lift, f, origin, flip, room._scale if slot is room.slots[1] else 1.0)
-        poses.append(Pose(xy, bad, slot.color, lift.side, _style(room, slot, lift)))
+        scale = room._scale if slot is room.slots[1] else 1.0
+        xy, bad = pose_at(lift, f, origin, flip, scale)
+        style = _style(room, slot, lift, True)
+        bar = place(room.bar.shape(slot, f, style), origin, flip, scale)
+        poses.append(Pose(xy, bad, slot.color, lift.side, style, bar))
     room.canvas.both = room.far_chip.isChecked()
     room.canvas.set_poses(poses)
 
@@ -37,11 +41,17 @@ def draw_views(room, lifts, frames) -> None:
             room._shown[slot] = index
             slot.view.set_frame(image)
             slot.view.set_skeleton(lift.points[index], lift.bad[index])
-        style = _style(room, slot, lift)
+        style = _style(room, slot, lift, False)
         if slot.view.style != style:
             slot.view.set_style(style)
         if slot.view.view_mode != mode:
             slot.view.set_view_mode(mode)
+        shape = room.bar.shape(slot, f, style)
+        if shape is None:
+            slot.view.set_bar(None)
+        else:
+            path, current, ring, dot = shape
+            slot.view.set_bar(path, current, ring, [], dot)
         angles = []
         if room.gonio_chip.isChecked():
             keys = [k for k in room.graphs.visible_keys() if angle_shown(style, lift, k)]
@@ -49,5 +59,6 @@ def draw_views(room, lifts, frames) -> None:
         slot.view.set_angles(angles)
 
 
-def _style(room, slot: DuelSlot, lift) -> OverlayStyle:
-    return room.skeleton.style(slot.path, slot.color, None if room.far_chip.isChecked() else lift.side)
+def _style(room, slot: DuelSlot, lift, overlaid: bool) -> OverlayStyle:
+    base = room.skeleton.style(slot.path, slot.color, None if room.far_chip.isChecked() else lift.side)
+    return room.bar.style(base, slot.tag, overlaid)

@@ -36,6 +36,7 @@ def read_style(p) -> OverlayStyle:
         point_size=p.size.value(), point_style=p.point_style.currentData(),
         line_opacity=p.opacity.value(), glow=p.glow.value(), shadow=p.shadow.isChecked(),
         bg_color=p.bg.color(), show_points=p.points.isChecked(), **p.angles.values(),
+        **p.bar.values(),
         **p.edits.kwargs())
 
 
@@ -70,6 +71,7 @@ def write_style(p, st: OverlayStyle) -> None:
     p.point_color.set_color(st.point_color)
     p.bg.set_color(st.bg_color)
     p.angles.load(st)
+    p.bar.load(st)
     p.edits.load(st)
     p.lists.set_overrides(dict(st.bone_colors), dict(st.angle_colors), st.hidden_angles)
     p.ranges = list(st.far_ranges)

@@ -181,6 +181,8 @@ class RepController:
         self.win.timeline.set_reps(spans, current)
         self.win.timeline.set_keys(self.reps.keys, [self.reps.names[k] for k in self.reps.keys])
         self.win.graph.set_reps(spans)
+        if hasattr(self.win, "discs"):          # i disegni del bilanciere vivono dentro le rep
+            self.win.discs.reps_changed()
 
     def _save(self) -> None:
         try:

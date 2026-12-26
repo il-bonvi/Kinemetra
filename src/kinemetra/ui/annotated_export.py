@@ -30,11 +30,12 @@ def run_export(win) -> None:
     opt.style = win.appearance.style()
     opt.skeleton = data is not None and win.analysis_panel.skeleton.isChecked()
     opt.angles = data is not None and win.analysis_panel.show_angles.isChecked()
-    opt.bar = bar_data is not None and win.bar_panel.show_overlay.isChecked()
+    opt.bar = bar_data is not None and (opt.style.bar_path != "off" or opt.style.bar_disc)
     if data is None:
         data = OverlayData()
     if bar_data is not None:
-        data.bar_path, data.bar_size, data.bar_valid, data.bar_marks = bar_data
+        data.bar_path, data.bar_size = bar_data
+        data.bar_spans = [(r.start, r.end) for r in win.reps.reps]
     stem = win.working.name.removesuffix(".kinemetra.mp4")
     suffix = {"overlay": "annotato", "black": "scheletro", "side": "affiancato"}[opt.mode]
     default = str(win.working.with_name(f"{stem}.{suffix}.mp4"))

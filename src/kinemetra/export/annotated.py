@@ -43,9 +43,8 @@ class OverlayData:
     unreliable: np.ndarray | None = None      # (n, P)
     labels: Callable[[int], list] | None = None   # frame -> [AngleLabel]
     bar_path: np.ndarray | None = None        # (n, 2)
-    bar_size: np.ndarray | None = None        # (n,) diametro in pixel
-    bar_valid: np.ndarray | None = None       # (n,)
-    bar_marks: list = field(default_factory=list)
+    bar_size: np.ndarray | None = None        # (n, 3) ellisse del disco, o (n,) diametro in pixel
+    bar_spans: list | None = None             # [(inizio, fine)] delle rep; None = tutto il video
     style_for: Callable[[int], OverlayStyle] | None = None  # frame -> aspetto (lato lontano a intervalli)
 
 
@@ -71,7 +70,8 @@ def _paint(frame: np.ndarray, i: int, data: OverlayData, opt: ExportOptions,
     from PySide6.QtGui import QImage, QPainter
 
     from kinemetra.ui.angle_overlay import paint_angles
-    from kinemetra.ui.overlay_paint import paint_bar, paint_skeleton
+    from kinemetra.ui.bar_overlay import bar_shape, paint_bar
+    from kinemetra.ui.overlay_paint import paint_skeleton
 
     h = frame.shape[0]
     z = max(1.0, h / REF_HEIGHT)           # pennelli e testo come nella vista, ingranditi
@@ -82,9 +82,12 @@ def _paint(frame: np.ndarray, i: int, data: OverlayData, opt: ExportOptions,
     try:
         p.scale(z, z)
         if opt.bar and data.bar_path is not None:
-            cur = tuple(data.bar_path[i]) if data.bar_valid is not None and data.bar_valid[i] else None
-            diam = float(data.bar_size[i]) if data.bar_size is not None and np.isfinite(data.bar_size[i]) else 0.0
-            paint_bar(p, to_w, data.bar_path, cur, diam, data.bar_marks)
+            spans = data.bar_spans if data.bar_spans is not None else [(0, len(data.bar_path) - 1)]
+            span = next((r for r in spans if r[0] <= i <= r[1]), None)
+            shape = bar_shape(data.bar_path, data.bar_size, i, span, opt.style)
+            if shape is not None:
+                path, current, ring, dot = shape
+                paint_bar(p, to_w, path, current, ring, style=opt.style, dot=dot)
         labels = data.labels(i) if opt.angles and data.labels is not None else None
         if labels:
             paint_angles(p, labels, to_w, opt.style, "under")
