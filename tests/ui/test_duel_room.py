@@ -46,6 +46,35 @@ def _check_difference(room):
     room.clock.seek(0)
 
 
+def _check_trails(room):
+    """Scie: spente di base, solo nei sovrapposti; si allungano o sono intere."""
+    trails = room.trails
+    assert trails.mode == "off"
+    room.over_chip.setChecked(True)
+    assert all(not p.trails for p in room.canvas.poses)
+    room.clock.seek(0)
+    trails.choose("grow")
+    start = [len(p.trails[0][0]) for p in room.canvas.poses]
+    assert len(room.canvas.poses[0].trails) == len(trails.joints) and start == [1, 1]
+    room.clock.seek(room.clock.n - 1)
+    end = [len(p.trails[0][0]) for p in room.canvas.poses]
+    trails.choose("full")
+    room.clock.seek(0)
+    assert [len(p.trails[0][0]) for p in room.canvas.poses] == end and end[0] > 1
+    room.canvas.grab()
+    before = set(trails.joints)
+    trails.show_joint("knee", False)
+    assert len(room.canvas.poses[0].trails) == len(before - {"knee"})
+    trails.show_joint("knee", "knee" in before)
+    trails.choose("off")
+    room.side_chip.setChecked(True)
+    trails.choose("full")
+    assert all(len(s.view._trails[0]) == len(trails.joints) for s in room.slots)    # anche affiancati
+    room.slots[0].view.grab()
+    trails.choose("off")
+    assert all(not s.view._trails[0] for s in room.slots)
+
+
 def _check_bar(room):
     """Traiettoria nel confronto: spenta di base, poi nei due modi, con il colore del lato."""
     from kinemetra.barbell.annotations import Annotations, with_follow
@@ -135,6 +164,7 @@ def test_dal_video_alla_stanza_affiancati_e_sovrapposti(win, clip, monkeypatch):
     assert "%" in room.time.text() and " s" in room.time.text()
     _check_bar(room)
     _check_difference(room)
+    _check_trails(room)
     plot = room.graphs.plots["knee"]
     plot.setXRange(10, 20)
     plot.recenter_btn.click()

@@ -8,6 +8,7 @@ from pathlib import Path
 
 import numpy as np
 from PySide6.QtCore import QObject, Signal
+from PySide6.QtGui import QColor
 
 from kinemetra import workflow as wf
 from kinemetra.analysis_run import run_track_and_pose
@@ -19,6 +20,7 @@ from kinemetra.ui.analysis_panel import AnalysisPanel
 from kinemetra.ui.angle_overlay import AngleLabel
 from kinemetra.ui.graph import AngleGraph
 from kinemetra.ui.overlay_style import OverlayStyle
+from kinemetra.ui.trail_paint import video_trails
 from kinemetra.ui.video_view import VideoView
 
 
@@ -34,6 +36,7 @@ class AnalysisController(QObject):
         self.view, self.graph, self.panel, self._run_job = view, graph, panel, run_job
         self.video: Path | None = None
         self.style_source = OverlayStyle   # chi fornisce l'aspetto scelto (la scheda Aspetto)
+        self.spans_source = list           # [(inizio, fine)] delle rep, per le scie
         self.info: VideoInfo | None = None
         self.analysis: wf.Analysis | None = None
         self.result = None
@@ -61,6 +64,7 @@ class AnalysisController(QObject):
         self.video, self.info = video, info
         self.analysis = self.result = self._click = None
         self.view.set_skeleton(None)
+        self.view.set_trails([])
         self.graph.setVisible(False)
         self.result_changed.emit()
         self.panel.set_result({}, {})
@@ -244,7 +248,11 @@ class AnalysisController(QObject):
         if a is None or self._index >= a.n_frames:
             self.view.set_skeleton(None)
             self.view.set_angles([])
+            self.view.set_trails([])
             return
+        st = self.view.style
+        self.view.set_trails(video_trails(a.proc.points, a.proc.unreliable, a.proc.side, self.spans_source(),
+                                          self._index, st), QColor(*st.line_color(f"{a.proc.side[0]}_knee")))
         show = self.panel.skeleton.isChecked()
         self.view.set_skeleton(a.proc.points[self._index, :, :2] if show else None,
                                a.proc.unreliable[self._index])
@@ -266,7 +274,7 @@ class AnalysisController(QObject):
         a = self.analysis
         if a is None or self.result is None:
             return None
-        return OverlayData(points=a.proc.points[:, :, :2], unreliable=a.proc.unreliable,
+        return OverlayData(points=a.proc.points[:, :, :2], unreliable=a.proc.unreliable, side=a.proc.side,
                            labels=self.labels_at, style_for=self.style_at)
 
     def export_csv(self) -> None:

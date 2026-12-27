@@ -47,6 +47,9 @@ class DuelHeader(QHBoxLayout):
         self.bar_btn = chip("Traiettoria ▾", "Traiettoria del bilanciere e disco, dai dischi disegnati")
         self.bar_btn.setCheckable(False)
         self.addWidget(self.bar_btn)
+        self.trail_btn = chip("Scie ▾", "Percorso di anca, spalla e ginocchio di A e B")
+        self.trail_btn.setCheckable(False)
+        self.addWidget(self.trail_btn)
         self.metrics_chip = chip("Metriche", "Tabella A, B e differenza, con esportazione CSV",
                                  saved.value("duel/metrics", False, type=bool))
         self.addWidget(self.metrics_chip)

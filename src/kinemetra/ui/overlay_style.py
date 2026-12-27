@@ -7,6 +7,8 @@ from dataclasses import asdict, dataclass, field, replace
 PARTS = [("head", "Testa"), ("torso", "Busto"), ("arms", "Braccia"), ("forearms", "Avambracci"),
          ("legs", "Gambe"), ("feet", "Piedi")]
 ALL_PARTS = frozenset(k for k, _ in PARTS)
+TRAIL_MODES = (("Nessuna scia", "off"), ("Si disegnano", "grow"), ("Intere", "full"))
+TRAIL_JOINTS = (("Anca", "hip"), ("Spalla", "shoulder"), ("Ginocchio", "knee"))
 DISTAL = frozenset({"forearms", "feet"})   # le parti che spesso si perdono: opzione "nascondi se incerte"
 
 # A quale parte appartiene ogni osso e ogni punto.
@@ -133,6 +135,8 @@ class OverlayStyle:
     bar_stroke: str = "dot"                 # solid | dash | dot
     bar_opacity: float = 1.0
     bar_dot: bool = True                    # pallino in punta alla traiettoria che si disegna
+    trail: str = "off"                      # scie delle articolazioni: off | grow | full (vedi TRAIL_MODES)
+    trail_joints: tuple[str, ...] = ("hip", "shoulder", "knee")
 
     def hides_side(self, name: str) -> bool:
         """Il punto e' dell'altro lato rispetto a quello scelto."""
@@ -262,7 +266,7 @@ class OverlayStyle:
                        "point_size", "angle_scale", "far_opacity",
                        "bar_width", "bar_opacity"):
                 v = float(v)
-            elif k in ("hidden_angles", "hidden_bones", "hidden_points"):
+            elif k in ("hidden_angles", "hidden_bones", "hidden_points", "trail_joints"):
                 v = tuple(str(x) for x in v)
             elif k in ("bone_widths", "point_sizes"):
                 v = tuple((str(a), float(b)) for a, b in v)

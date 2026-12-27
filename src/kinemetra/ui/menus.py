@@ -66,6 +66,7 @@ def build_menus(win) -> None:
     act(z, "Palette dei comandi…", ["Ctrl+P"], win.palette.open)
     act(z, "Schermo intero", ["F11"], win.toggle_fullscreen)
     act(z, "Mostra/nascondi dati sul video", ["H"], win.toggle_hud)
+    act(z, "Mostra/nascondi le scie", ["W"], lambda: win.appearance.trails.toggle())
     act(z, "Ingrandisci (rotella sul video)", ["Ctrl++", "Ctrl+="], lambda: win.view.zoom_by(1.5))
     act(z, "Riduci", ["Ctrl+-"], lambda: win.view.zoom_by(1 / 1.5))
     act(z, "Video intero", ["Ctrl+0"], win.view.reset_zoom)

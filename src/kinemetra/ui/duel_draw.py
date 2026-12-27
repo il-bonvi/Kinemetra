@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import numpy as np
+from PySide6.QtGui import QColor
+
 from kinemetra.superpose import pose_at
 from kinemetra.ui.duel_bar import place
 from kinemetra.ui.duel_canvas import Pose
@@ -21,7 +24,8 @@ def draw_overlay(room, frames) -> None:
         xy, bad = pose_at(lift, f, origin, flip, scale)
         style = _style(room, slot, lift, True)
         bar = place(room.bar.shape(slot, f, style), origin, flip, scale)
-        poses.append(Pose(xy, bad, slot.color, lift.side, style, bar))
+        trails = room.trails.paths(lift, f, origin, flip, scale)
+        poses.append(Pose(xy, bad, slot.color, lift.side, style, bar, trails))
     room.canvas.both = room.far_chip.isChecked()
     room.canvas.set_poses(poses)
 
@@ -52,6 +56,8 @@ def draw_views(room, lifts, frames) -> None:
         else:
             path, current, ring, dot = shape
             slot.view.set_bar(path, current, ring, [], dot)
+        trails = room.trails.paths(lift, f, np.zeros(2), False, 1.0)
+        slot.view.set_trails(trails, QColor(slot.color))
         angles = []
         if room.gonio_chip.isChecked():
             keys = [k for k in room.graphs.visible_keys() if angle_shown(style, lift, k)]

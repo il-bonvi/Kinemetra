@@ -124,6 +124,7 @@ class MainWindow(JobMixin, QMainWindow):
         self.correct.message.connect(self.statusBar().showMessage)
         self.correct.reviewed_changed.connect(self.timeline.set_reviewed)
         self.correct.seek_requested.connect(lambda i: (self.player.pause(), self.player.seek(i)))
+        self.analysis.spans_source = lambda: [(r.start, r.end) for r in self.reps.reps]
         self.bar = BarController(self.view, self.bar_graph, self.bar_panel, self)
         self.bar.style_source = self.appearance.style
         self.appearance.changed.connect(self.bar.redraw)

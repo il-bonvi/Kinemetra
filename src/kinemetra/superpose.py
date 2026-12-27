@@ -159,3 +159,21 @@ def pose_at(lift: Lift, frame: float, origin: np.ndarray, mirror: bool = False, 
     if mirror:
         xy[:, 0] *= -1
     return xy, bad[0]
+
+
+def trail(lift: Lift, joint: str, frame: float, origin: np.ndarray, mirror: bool = False, scale: float = 1.0,
+          whole: bool = False) -> tuple[np.ndarray, np.ndarray]:
+    """Percorso di un'articolazione del lato vicino, come in `pose_at`: (m, 2) e «non affidabile» (m,).
+
+    Dall'inizio dell'alzata fino a `frame` (anche frazionario); con `whole` fino alla fine.
+    """
+    last = lift.end if whole else min(max(frame, lift.start), lift.end)
+    frames = np.arange(lift.start, int(np.floor(last + 1e-9)) + 1, dtype=float)
+    if last - frames[-1] > 1e-6:
+        frames = np.append(frames, last)
+    pts, bad = sample(lift, frames)
+    i = INDEX[f"{lift.side[0]}_{joint}"]
+    xy = (pts[:, i] - origin) * scale
+    if mirror:
+        xy[:, 0] *= -1
+    return xy, bad[:, i]

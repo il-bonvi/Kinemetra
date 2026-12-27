@@ -27,6 +27,7 @@ from kinemetra.ui.duel_skeleton import DuelSkeleton
 from kinemetra.ui.duel_slider import KeySlider, mark_keys
 from kinemetra.ui.duel_scale import DuelScale
 from kinemetra.ui.duel_slot import DuelSlot
+from kinemetra.ui.duel_trails import DuelTrails
 from kinemetra.ui.overlay_style import OverlayStyle
 from kinemetra.ui.transport import TransportBar
 
@@ -68,6 +69,11 @@ class DuelRoom(QWidget):
         self.video_chip, self.far_chip, self.gonio_chip = head.video_chip, head.far_chip, head.gonio_chip
         self.skeleton_btn = head.skeleton_btn
         self.skeleton_btn.clicked.connect(lambda _c=False: self._skeleton_menu())
+        self.trails = DuelTrails(self)
+        self.trails.changed.connect(self._redraw)
+        self.trail_btn = head.trail_btn
+        self.trail_btn.clicked.connect(
+            lambda _c=False: self.trails.popup(self.trail_btn.mapToGlobal(self.trail_btn.rect().bottomLeft())))
         self.bar.anchor = head.bar_btn
         head.bar_btn.clicked.connect(
             lambda _c=False: self.bar.popup(head.bar_btn.mapToGlobal(head.bar_btn.rect().bottomLeft())))

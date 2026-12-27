@@ -16,6 +16,7 @@ from kinemetra.ui.hit_test import hit
 from kinemetra.ui.overlay_paint import paint_skeleton
 from kinemetra.ui.overlay_style import OverlayStyle
 from kinemetra.ui.point_edit import PointEditor
+from kinemetra.ui.trail_paint import paint_trails
 from kinemetra.ui.zoom import ZoomState
 
 
@@ -43,6 +44,7 @@ class VideoView(QWidget):
         self.picking = False
         self.pick_mode = "athlete"  # chi ha chiesto il clic: athlete, bar o scale
         self._bar: tuple | None = None  # (percorso (n,2), posizione (x,y), ellisse, segni, punta)
+        self._trails: tuple = ([], None)  # (scie, colore)
         self._zs = ZoomState()
         self.editor = PointEditor(self)    # correzione dei punti trascinandoli (scheda Correggi)
         self.discs = DiscEditor(self)
@@ -159,12 +161,18 @@ class VideoView(QWidget):
         self._img = self._skeleton = self._rgb = self._frame = None
         self._zs.reset(self._w, self._h)
         self._angles = []
+        self._trails = ([], None)
         self._boxes = np.empty((0, 4))
         self.update()
 
     def set_skeleton(self, xy: np.ndarray | None, unreliable: np.ndarray | None = None) -> None:
         self._skeleton = None if xy is None else (xy, unreliable if unreliable is not None
                                                   else np.zeros(len(xy), bool))
+        self.update()
+
+    def set_trails(self, trails: list, color: QColor | None = None) -> None:
+        """Scie delle articolazioni (pixel del video), vedi `trail_paint`."""
+        self._trails = (trails, color)
         self.update()
 
     def set_angles(self, labels: list[AngleLabel]) -> None:
@@ -246,6 +254,8 @@ class VideoView(QWidget):
         if self._bar is not None:
             path, current, ring, marks, dot = self._bar
             paint_bar(p, lambda x, y: self._to_widget(x, y, r), path, current, ring, marks, self.style, dot)
+        if self._trails[0]:
+            paint_trails(p, lambda x, y: self._to_widget(x, y, r), *self._trails)
         if self._angles:
             paint_angles(p, self._angles, lambda x, y: self._to_widget(x, y, r), self.style, "under")
         if self._skeleton is not None:
