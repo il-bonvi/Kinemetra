@@ -23,3 +23,11 @@ def clip(tmp_path):
 def _no_motion(monkeypatch):
     """Test deterministici: niente animazioni (quelle si provano a parte)."""
     monkeypatch.setenv("KINEMETRA_NO_MOTION", "1")
+
+
+@pytest.fixture(autouse=True)
+def _rep_sbloccate(monkeypatch):
+    """I test segnano rep subito: il lucchetto chiuso all'apertura si prova a parte."""
+    from kinemetra.ui.rep_controller import RepController
+
+    monkeypatch.setattr(RepController, "LOCKED_BY_DEFAULT", False)

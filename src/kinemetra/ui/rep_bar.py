@@ -25,6 +25,7 @@ class RepBar(QWidget):
     toggle_key = Signal()
     set_in = Signal()
     set_out = Signal()
+    undo = Signal()
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
@@ -68,6 +69,10 @@ class RepBar(QWidget):
         key = _button("Chiave  [K]", "secondary",
                       "Punto chiave con nome (fondo, lockout...) sul frame corrente, o lo toglie",
                       self.toggle_key.emit)
+        self.back = _button("Annulla  [Ctrl+Z]", "ghost",
+                            "Annulla l'ultima modifica a rep e punti chiave (Ctrl+Z; Ctrl+Y ripete)", self.undo.emit)
+        self.back.setEnabled(False)
+        self._history = False
         self._edits = (key, start, end, add)
         self._locked, self._current = False, None
         lay.addWidget(key)
@@ -75,8 +80,9 @@ class RepBar(QWidget):
         lay.addWidget(end)
         lay.addWidget(add)
         lay.addWidget(self.delete)
+        lay.addWidget(self.back)
         self.chips: list[Chip] = []
-        self._buttons = (self.prev, self.next, self.loop, key, start, end, add, self.delete)
+        self._buttons = (self.prev, self.next, self.loop, key, start, end, add, self.delete, self.back)
         self._wrapped = False                        # scorciatoie a capo, solo se lo spazio non basta
         self.hide()
 
@@ -135,9 +141,14 @@ class RepBar(QWidget):
         self.prev.setEnabled(count > 0)
         self.next.setEnabled(count > 0)
 
+    def set_history(self, can_undo: bool) -> None:
+        self._history = can_undo
+        self.back.setEnabled(can_undo and not self._locked)
+
     def set_locked(self, locked: bool) -> None:
         """Con il lucchetto si spengono i pulsanti che modificano; muoversi tra le rep resta possibile."""
         self._locked = locked
         for b in self._edits:
             b.setEnabled(not locked)
+        self.back.setEnabled(self._history and not locked)
         self.delete.setEnabled(self._current is not None and not locked)

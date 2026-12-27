@@ -39,6 +39,8 @@ class AngleGraph(CursorCache, pg.PlotWidget):
         self._items: list = []
         self._reps: list[tuple[int, int]] = []
         self._rep_items: list = []
+        self._turns: list[int] = []          # frame delle inversioni segnate
+        self._turn_items: list = []
         self._yrange: tuple[float, float] | None = None
         self.curve_legend = GraphLegend(self)
         self.curve_legend.hide()
@@ -129,6 +131,17 @@ class AngleGraph(CursorCache, pg.PlotWidget):
                 self._rep_items.append(it)
         self._fit()
 
+    def set_turns(self, turns: list[tuple[int, str]]) -> None:
+        """Punti di inversione (frame, scritta): righe sottili con la scritta in basso."""
+        for it in self._turn_items:
+            self.removeItem(it)
+        self._turns = [f for f, _text in turns]
+        self._turn_items = [pg.InfiniteLine(
+            f / self._fps, angle=90, label=text, labelOpts={"position": 0.07, "color": "#ffe63c"},
+            pen=pg.mkPen((255, 230, 60, 120), width=1, style=Qt.PenStyle.DotLine)) for f, text in turns]
+        for it in self._turn_items:
+            self.addItem(it, ignoreBounds=True)
+
     def resizeEvent(self, ev) -> None:
         super().resizeEvent(ev)
         if "curve_legend" in self.__dict__:
@@ -164,5 +177,11 @@ class AngleGraph(CursorCache, pg.PlotWidget):
             super().mouseReleaseEvent(ev)
 
     def _seek_at(self, scene) -> None:
-        x = self.getViewBox().mapSceneToView(scene).x()
-        self.seek_requested.emit(max(0, min(self._n - 1, round(x * self._fps))))
+        box = self.getViewBox()
+        x = box.mapSceneToView(scene).x()
+        frame = round(x * self._fps)
+        reach = 6 * box.viewPixelSize()[0] * self._fps           # vicino a un'inversione: proprio lì
+        near = min(self._turns, key=lambda f: abs(f - x * self._fps), default=None)
+        if near is not None and abs(near - x * self._fps) <= reach:
+            frame = near
+        self.seek_requested.emit(max(0, min(self._n - 1, frame)))

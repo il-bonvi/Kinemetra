@@ -20,6 +20,7 @@ from kinemetra.ui.correct_controller import CorrectController
 from kinemetra.ui.correct_panel import CorrectPanel
 from kinemetra.ui.disc_controller import DiscController
 from kinemetra.ui.command_palette import CommandPalette
+from kinemetra.ui.quick_view import QuickView
 from kinemetra.ui.video_overlays import ContextBar, Hud
 from kinemetra.ui.duel_room import DuelRoom
 from kinemetra.ui.duel_picker import Choice
@@ -291,6 +292,9 @@ class MainWindow(JobMixin, QMainWindow):
         self.setWindowTitle(f"Kinemetra — {self.working.name}")
         self.editor.topbar.set_context(self.context_of(str(self.working)) if self.context_of else self.working.name)
         link.load_look(self)          # per ultimo: un problema dell'aspetto non deve fermare l'apertura
+        self.quick.reset()
+        self.quick.show()
+        self.quick.place()
         state = "riutilizzato" if res.reused else "convertito"
         self.statusBar().showMessage(f"{self.working.name}: {o.width}x{o.height}, {o.fps:g} fps, "
                                      f"{o.n_frames} frame ({state}).")
@@ -306,6 +310,7 @@ class MainWindow(JobMixin, QMainWindow):
         top.palette_clicked.connect(self.palette.open)
         top.primary_clicked.connect(self._primary)
         self.view.resized.connect(self.ctx_bar.place)
+        self._setup_quick_view()
         self.ctx_bar.action.connect(self._ctx_action)
         self.correct.reviewed_changed.connect(self._on_reviewed)
         self.analysis.result_changed.connect(self._update_progress)
@@ -314,6 +319,29 @@ class MainWindow(JobMixin, QMainWindow):
         self.transport.speed_changed.connect(lambda _s: self._update_hud())
         self.transport.view_changed.connect(lambda _m: self._update_hud())
         self._update_progress()
+
+    def _setup_quick_view(self) -> None:
+        def saved() -> dict:
+            st = self.appearance.style()
+            return {"path": st.bar_path != "off", "disc": st.bar_disc, "trail": st.trail != "off",
+                    "skeleton": self.analysis_panel.skeleton.isChecked(), "turns": False}
+
+        def available() -> dict:
+            pose, bar = self.analysis.analysis is not None, (self.bar.full or self.bar.traj) is not None
+            return {"path": bar, "disc": bar, "skeleton": pose, "trail": pose, "turns": pose}
+
+        def redraw() -> None:
+            self.analysis.redraw_overlay()
+            self.bar.redraw()
+
+        quick = self.quick = QuickView(self.view, saved, available)
+        self.analysis.quick = self.bar.quick = quick
+        quick.changed.connect(redraw)
+        for signal in (self.appearance.changed, self.analysis_panel.skeleton.toggled,
+                       self.analysis.result_changed, self.bar.state_changed):
+            signal.connect(lambda *_: quick.sync())
+        self.view.resized.connect(quick.place)
+        self.view.turn_clicked.connect(lambda i: (self.player.pause(), self.player.seek(i)))
 
     def toggle_hud(self) -> None:
         on = not self.hud.shown_by_user

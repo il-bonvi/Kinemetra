@@ -23,6 +23,15 @@ def build_menus(win) -> None:
         """Stesso tasto, due significati: mentre si disegnano i dischi vale il primo."""
         return lambda: drawing() if win.discs.active else otherwise()
 
+    def history(discs, corrections, reps):
+        """Ctrl+Z / Ctrl+Y: dischi se li si disegna, punti se si è in Correggi, altrimenti le rep."""
+        def run() -> None:
+            if win.discs.active:
+                discs()
+            elif win.current_panel() is win.correct_panel or not reps():
+                corrections()
+        return run
+
     p, an = win.player, win.analysis
     f = win.menuBar().addMenu("&File")
     win.room_menus = {"file": f}
@@ -113,8 +122,8 @@ def build_menus(win) -> None:
     act(c, "Vai al frame rivisto precedente", ["Ctrl+Left"], lambda: cr.goto_neighbor(-1))
     act(c, "Vai al frame rivisto successivo", ["Ctrl+Right"], lambda: cr.goto_neighbor(1))
     act(c, "Esporta i frame confermati per l'addestramento…", ["Ctrl+Shift+T"], lambda: _export_training(win))
-    act(c, "Annulla correzione", ["Ctrl+Z"], either(lambda: win.discs.undo(), cr.undo))
-    act(c, "Ripeti correzione", ["Ctrl+Y", "Ctrl+Shift+Z"], either(lambda: win.discs.redo(), cr.redo))
+    act(c, "Annulla", ["Ctrl+Z"], history(lambda: win.discs.undo(), cr.undo, lambda: win.reps.undo()))
+    act(c, "Ripeti", ["Ctrl+Y", "Ctrl+Shift+Z"], history(lambda: win.discs.redo(), cr.redo, lambda: win.reps.redo()))
     b = win.menuBar().addMenu("&Bilanciere")
     win.room_menus["video"].append(b)
     act(b, "Disegna i dischi sul video", ["T"], lambda: _draw_discs(win))

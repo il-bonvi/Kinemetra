@@ -37,6 +37,13 @@ class RepList:
     def __iter__(self) -> Iterator[Rep]:
         return iter(self._items)
 
+    def snapshot(self) -> tuple[tuple[Rep, ...], dict[int, str]]:
+        """Stato completo, per annullare."""
+        return tuple(self._items), dict(self.names)
+
+    def restore(self, state: tuple[tuple[Rep, ...], dict[int, str]]) -> None:
+        self._items, self.names = list(state[0]), dict(state[1])
+
     def add(self, start: int, end: int) -> int:
         """Aggiunge la ripetizione e ne restituisce la posizione (da 0)."""
         if start < 0 or end <= start:

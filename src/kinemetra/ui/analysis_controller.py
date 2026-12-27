@@ -21,6 +21,7 @@ from kinemetra.ui.angle_overlay import AngleLabel
 from kinemetra.ui.graph import AngleGraph
 from kinemetra.ui.overlay_style import OverlayStyle
 from kinemetra.ui.trail_paint import video_trails
+from kinemetra.ui.turn_marks import TurnMarks
 from kinemetra.ui.video_view import VideoView
 
 
@@ -36,6 +37,8 @@ class AnalysisController(QObject):
         self.view, self.graph, self.panel, self._run_job = view, graph, panel, run_job
         self.video: Path | None = None
         self.style_source = OverlayStyle   # chi fornisce l'aspetto scelto (la scheda Aspetto)
+        self.quick = None                  # interruttori rapidi sul video (`QuickView`)
+        self.turns = TurnMarks(view, graph)
         self.spans_source = list           # [(inizio, fine)] delle rep, per le scie
         self.info: VideoInfo | None = None
         self.analysis: wf.Analysis | None = None
@@ -249,11 +252,16 @@ class AnalysisController(QObject):
             self.view.set_skeleton(None)
             self.view.set_angles([])
             self.view.set_trails([])
+            self.turns.update(None, [], 0, False)
             return
-        st = self.view.style
+        self.turns.update(a, self.spans_source(), self._index,
+                          self.quick is not None and self.quick.show_item("turns", False))
+        st = self.view.style if self.quick is None else self.quick.apply(self.view.style)
         self.view.set_trails(video_trails(a.proc.points, a.proc.unreliable, a.proc.side, self.spans_source(),
                                           self._index, st), QColor(*st.line_color(f"{a.proc.side[0]}_knee")))
         show = self.panel.skeleton.isChecked()
+        if self.quick is not None:
+            show = self.quick.show_item("skeleton", show)
         self.view.set_skeleton(a.proc.points[self._index, :, :2] if show else None,
                                a.proc.unreliable[self._index])
         self.view.set_angles(self._angle_labels())

@@ -75,3 +75,35 @@ def test_clic_e_trascinamento_sul_grafico_spostano_il_video(win, clip):  # noqa:
     QTest.mouseMove(graph.viewport(), at(30))
     QTest.mouseRelease(graph.viewport(), Qt.MouseButton.LeftButton, pos=at(30))
     assert abs(win.player.index - 30) <= 1
+
+
+@needs_ffmpeg
+def test_il_video_si_apre_bloccato_e_le_modifiche_si_annullano(win, clip, monkeypatch):  # noqa: F811
+    from kinemetra.reps import load_reps
+    from kinemetra.ui.rep_controller import RepController
+
+    monkeypatch.setattr(RepController, "LOCKED_BY_DEFAULT", True)
+    _open(win, clip)
+    assert win.reps.locked and win.transport.lock.isChecked()
+    win.transport.lock.click()
+    win.player.seek(5)
+    win.set_in()
+    win.player.seek(20)
+    win.set_out()
+    win.reps.mark()
+    for frame in (25, 30, 35):                    # un trascinamento: tanti passi, un solo annulla
+        win.reps.drag_edge(0, "end", frame)
+    win.timeline.rep_edge_released.emit()
+    assert win.reps.reps[0].end == 35
+    win.reps.undo()
+    assert win.reps.reps[0].end == 20 and load_reps(win.working)[0].end == 20
+    win.reps.redo()
+    assert win.reps.reps[0].end == 35
+    win.player.seek(10)
+    win.reps.remove()
+    win.reps.bar.back.click()
+    assert len(win.reps.reps) == 1 and win.mark_in is None
+    win.transport.lock.click()
+    assert win.reps.undo() and len(win.reps.reps) == 1 and win.reps.reps[0].end == 35    # bloccata: fermo
+    _open(win, clip)
+    assert win.reps.locked and not win.reps.undo()

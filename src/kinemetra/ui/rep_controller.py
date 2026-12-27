@@ -9,13 +9,18 @@ from kinemetra.ui import key_names
 
 
 class RepController:
+    LOCKED_BY_DEFAULT = True             # ogni video si apre bloccato: un trascinamento per sbaglio non fa danni
+
     def __init__(self, win, bar) -> None:
         self.win, self.bar = win, bar
         self.reps = RepList()
         self.video: Path | None = None
         self.current: int | None = None
         self.looping = False
-        self.locked = False                  # lucchetto: resta finche' non lo si toglie, anche cambiando video
+        self.locked = False
+        self._undo: list = []               # stati precedenti a ogni modifica (rep, punti chiave, I e O)
+        self._redo: list = []
+        self._before = None                  # stato prima della modifica in corso (un trascinamento intero)
         win.transport.lock.show()
         win.transport.lock_toggled.connect(self.set_locked)
         bar.picked.connect(self.go)
@@ -24,6 +29,7 @@ class RepController:
         bar.remove.connect(self.remove)
         bar.loop_toggled.connect(self.toggle_loop)
         bar.toggle_key.connect(self.toggle_key)
+        bar.undo.connect(self.undo)
         win.timeline.key_moved.connect(self.drag_key)
         win.timeline.key_released.connect(self._save)
         win.timeline.key_rename.connect(self.rename_key)
@@ -54,6 +60,10 @@ class RepController:
             path = reps_path(video)
             path.replace(path.with_name(path.name + ".bak"))     # non lo si sovrascrive
             warning = f"{exc} (messo da parte come .bak)."
+        self._undo, self._redo, self._before = [], [], None
+        self.win.transport.lock.setChecked(self.LOCKED_BY_DEFAULT)
+        self.set_locked(self.LOCKED_BY_DEFAULT)
+        self.bar.set_history(False)
         self.bar.show()
         self._show(self.reps.at(self.win.player.index))
         return warning
@@ -73,9 +83,11 @@ class RepController:
             self._say("Segna prima l'inizio (I), poi la fine (O) o fermati sul frame finale, e premi M.")
             return
         end = win.player.index if win.mark_out is None else win.mark_out
+        self._remember()
         try:
             i = self.reps.add(win.mark_in, end)
         except ValueError as exc:
+            self._before = None
             self._say(str(exc))
             return
         win.mark_in = win.mark_out = None
@@ -88,6 +100,7 @@ class RepController:
         """Toglie la rep corrente e rimette i suoi estremi sui marcatori, per poterla correggere."""
         if self.current is None or self.blocked():
             return
+        self._remember()
         n, rep = self.current + 1, self.reps.remove(self.current)
         self.win.mark_in, self.win.mark_out = rep.start, rep.end
         self._save()
@@ -99,6 +112,7 @@ class RepController:
         """Bordo trascinato sulla timeline: il video mostra il frame; si salva al rilascio."""
         p = self.win.player
         p.pause()
+        self._remember()
         got = self.reps.move(i, edge, frame, p.n_frames)
         p.seek(got)
         self._show(i)
@@ -111,6 +125,7 @@ class RepController:
         p = self.win.player
         frame = p.index
         if frame in self.reps.names:
+            self._remember()
             text = f"Punto chiave «{self.reps.remove_key(frame)}» tolto."
         else:
             p.pause()
@@ -121,6 +136,7 @@ class RepController:
             name = key_names.ask_name(self.win, key_names.suggest(used))
             if name is None:
                 return
+            self._remember()
             self.reps.add_key(frame, name)
             text = f"Punto chiave «{name}» messo."
         self._save()
@@ -132,6 +148,7 @@ class RepController:
         name = key_names.ask_name(self.win, self.reps.names[frame])
         if name is None:
             return
+        self._remember()
         self.reps.add_key(frame, name)
         self._save()
         self._show(self.current)
@@ -140,6 +157,7 @@ class RepController:
         """Punto chiave trascinato sulla timeline: il video mostra il frame; si salva al rilascio."""
         p = self.win.player
         p.pause()
+        self._remember()
         p.seek(self.reps.move_key(i, frame, p.n_frames))
         self._show(self.reps.at(p.index))
 
@@ -200,7 +218,46 @@ class RepController:
         if hasattr(self.win, "discs"):          # i disegni del bilanciere vivono dentro le rep
             self.win.discs.reps_changed()
 
+    # --- annulla -----------------------------------------------------------------------
+    def _state(self) -> tuple:
+        return self.reps.snapshot(), self.win.mark_in, self.win.mark_out
+
+    def _remember(self) -> None:
+        """Prima di modificare. Durante un trascinamento resta lo stato di partenza."""
+        if self._before is None:
+            self._before = self._state()
+
     def _save(self) -> None:
+        before, self._before = self._before, None
+        if before is not None and before[0] != self.reps.snapshot():
+            self._undo = self._undo[-99:] + [before]
+            self._redo = []
+            self.bar.set_history(True)
+        self._write()
+
+    def undo(self) -> bool:
+        """Annulla l'ultima modifica a rep e punti chiave; False se non ce ne sono."""
+        return self._travel(self._undo, self._redo, "Annullato.")
+
+    def redo(self) -> bool:
+        return self._travel(self._redo, self._undo, "Ripetuto.")
+
+    def _travel(self, source: list, other: list, text: str) -> bool:
+        if not source:
+            return False
+        if self.blocked():
+            return True
+        other.append(self._state())
+        state, self.win.mark_in, self.win.mark_out = source.pop()
+        self.reps.restore(state)
+        self._write()
+        self.bar.set_history(bool(self._undo))
+        self._show(self.reps.at(self.win.player.index))
+        self.win._refresh()
+        self._say(text)
+        return True
+
+    def _write(self) -> None:
         try:
             save_reps(self.video, self.reps)
         except OSError as exc:
