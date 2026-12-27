@@ -7,11 +7,13 @@ import pyqtgraph as pg
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QToolButton
 
+from kinemetra.ui.cursor_plot import CursorCache
+
 COLOR_A, COLOR_B = "#4ea8ff", "#ffa94d"
 SNAP_PX = 12            # un clic cosi' vicino allo scostamento massimo va esattamente li'
 
 
-class ComparePlot(pg.PlotWidget):
+class ComparePlot(CursorCache, pg.PlotWidget):
     jump = Signal(float)        # posizione sull'asse cliccata (solo nel grafico B − A)
 
     def __init__(self, parent=None) -> None:
@@ -24,6 +26,7 @@ class ComparePlot(pg.PlotWidget):
         self._difference = False
         self.peak: float | None = None                # posizione dello scostamento massimo
         self.scene().sigMouseClicked.connect(self._clicked)
+        self.init_cursor(self.getViewBox())
         self.getViewBox().setDefaultPadding(0.1)      # aria attorno alle curve e al pulsante
         self.recenter_btn = QToolButton(self)
         self.recenter_btn.setText("⤢")

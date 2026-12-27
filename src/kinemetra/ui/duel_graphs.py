@@ -67,7 +67,6 @@ class DuelGraphs(QWidget):
         self._data: tuple[Aligned, str, str] | None = None
         self.colors: dict[str, str] = {}
         self.plots: dict[str, ComparePlot] = {}
-        self._cursors: list[pg.InfiniteLine] = []
         self._pos = 0.0
         self.chips = ChipRow()
         self.chips.toggled.connect(self._toggle)
@@ -144,8 +143,8 @@ class DuelGraphs(QWidget):
         """Cursore alla posizione 0..1 dell'asse comune."""
         self._pos = pos
         if self._data is not None:
-            for line in self._cursors:
-                line.setValue(pos * self._data[0].x[-1])
+            for plot in self.plots.values():
+                plot.set_cursor(pos * float(self._data[0].x[-1]))
 
     def _jump(self, x: float) -> None:
         if self._data is not None:
@@ -169,17 +168,14 @@ class DuelGraphs(QWidget):
                 self._grid.removeWidget(plot)
                 plot.hide()
                 plot.deleteLater()
-            self.plots, self._cursors = {}, []
+            self.plots = {}
             for i, key in enumerate(shown):
                 plot = ComparePlot()
                 plot._legend.hide()                      # A e B hanno i colori delle intestazioni
                 plot.setMinimumHeight(PLOT)
                 plot.jump.connect(self._jump)
-                line = pg.InfiniteLine(angle=90, pen=pg.mkPen("w", width=1.5))
-                plot.addItem(line, ignoreBounds=True)
                 self._grid.addWidget(plot, i // PER_ROW, i % PER_ROW)
                 self.plots[key] = plot
-                self._cursors.append(line)
         self._none.setVisible(bool(self._keys) and not shown)
         if self._lifts is not None:
             self.metrics.set_lifts(*self._lifts, shown)

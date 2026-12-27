@@ -15,6 +15,9 @@ class RepController:
         self.video: Path | None = None
         self.current: int | None = None
         self.looping = False
+        self.locked = False                  # lucchetto: resta finche' non lo si toglie, anche cambiando video
+        win.transport.lock.show()
+        win.transport.lock_toggled.connect(self.set_locked)
         bar.picked.connect(self.go)
         bar.step.connect(self.step)
         bar.mark.connect(self.mark)
@@ -28,6 +31,18 @@ class RepController:
         bar.set_out.connect(win.set_out)
         win.timeline.rep_edge_moved.connect(self.drag_edge)
         win.timeline.rep_edge_released.connect(self._save)
+
+    def set_locked(self, locked: bool) -> None:
+        self.locked = locked
+        self.win.timeline.set_locked(locked)
+        self.bar.set_locked(locked)
+        self._say("Barra bloccata." if locked else "Barra sbloccata.")
+
+    def blocked(self) -> bool:
+        """True (con un avviso) se il lucchetto impedisce la modifica."""
+        if self.locked:
+            self._say("Barra bloccata: sblocca col lucchetto per modificare.")
+        return self.locked
 
     def set_video(self, video: Path, n_frames: int) -> str | None:
         """Carica le rep del video. Restituisce un avviso se il file c'era ma non si legge."""
@@ -52,7 +67,7 @@ class RepController:
 
     def mark(self) -> None:
         win = self.win
-        if self.video is None or not win.player.loaded:
+        if self.video is None or not win.player.loaded or self.blocked():
             return
         if win.mark_in is None:
             self._say("Segna prima l'inizio (I), poi la fine (O) o fermati sul frame finale, e premi M.")
@@ -71,7 +86,7 @@ class RepController:
 
     def remove(self) -> None:
         """Toglie la rep corrente e rimette i suoi estremi sui marcatori, per poterla correggere."""
-        if self.current is None:
+        if self.current is None or self.blocked():
             return
         n, rep = self.current + 1, self.reps.remove(self.current)
         self.win.mark_in, self.win.mark_out = rep.start, rep.end
@@ -91,7 +106,7 @@ class RepController:
 
     def toggle_key(self) -> None:
         """K: mette il punto chiave sul frame corrente (chiedendo il nome) o toglie quello che c'e'."""
-        if self.video is None or not self.win.player.loaded:
+        if self.video is None or not self.win.player.loaded or self.blocked():
             return
         p = self.win.player
         frame = p.index

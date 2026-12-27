@@ -85,7 +85,7 @@ class VideoView(QWidget):
 
     def _rebuild(self) -> None:
         """Prepara l'immagine mostrata: la parte visibile del frame, ridotta alla dimensione sullo
-        schermo e in RGB. Il costo dipende dalla finestra e non dal video (un frame 4K si disegna
+        schermo e in BGRA. Il costo dipende dalla finestra e non dal video (un frame 4K si disegna
         come uno Full HD); con lo zoom si ritaglia, quindi il dettaglio resta quello del video."""
         import cv2
 
@@ -104,9 +104,9 @@ class VideoView(QWidget):
             size = (max(2, int((box[2] - box[0]) * k)), max(2, int((box[3] - box[1]) * k)))
             frame = cv2.resize(frame, size, interpolation=cv2.INTER_LINEAR if self.fast
                                else cv2.INTER_AREA)
-        self._rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+        self._rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2BGRA)     # il formato dello schermo: si copia senza convertire
         ih, iw = self._rgb.shape[:2]
-        self._img = QImage(self._rgb.data, iw, ih, self._rgb.strides[0], QImage.Format.Format_RGB888)
+        self._img = QImage(self._rgb.data, iw, ih, self._rgb.strides[0], QImage.Format.Format_RGB32)
 
     # --- zoom --------------------------------------------------------------------------
     @property

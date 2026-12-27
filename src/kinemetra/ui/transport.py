@@ -21,11 +21,19 @@ class TransportBar(QWidget):
     play_toggled = Signal()
     speed_changed = Signal(float)
     view_changed = Signal(str)
+    lock_toggled = Signal(bool)
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
         lay = QHBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
+        self.lock = self._button("unlock", "", lambda: None)
+        self.lock.setCheckable(True)
+        self.lock.toggled.connect(self._show_lock_state)
+        self.lock.toggled.connect(self.lock_toggled)
+        self.lock.hide()                        # lo mostra solo chi ha qualcosa da bloccare
+        self._show_lock_state(False)
+        lay.addWidget(self.lock)
         self._play = self._button("play", "Riproduci / pausa (Spazio)", self.play_toggled.emit, 52)
         buttons = [
             self._button("first", "Primo frame (Home)", self.to_start.emit),
@@ -81,6 +89,11 @@ class TransportBar(QWidget):
             b.setAutoRepeatInterval(REPEAT_EVERY_MS)
         b.clicked.connect(lambda _=False: fn())
         return b
+
+    def _show_lock_state(self, locked: bool) -> None:
+        self.lock.setIcon(icons.icon("lock" if locked else "unlock", 20))
+        self.lock.setToolTip("Barra bloccata: rep, punti chiave, inizio e fine non si toccano. Premi per sbloccare."
+                             if locked else "Blocca la barra: rep, punti chiave, inizio e fine")
 
     def hide_view(self) -> None:
         """Per chi ha la sua scelta di vista (il Confronto)."""

@@ -42,6 +42,7 @@ class Timeline(QWidget):
         self._grab: tuple[int, str] | None = None     # bordo di rep preso col mouse
         self._grab_x, self._dragged = 0.0, False
         self._key: int | None = None                  # punto chiave preso col mouse
+        self._locked = False                          # lucchetto: si scorre soltanto
         self.setMouseTracking(True)                   # cursore ↔ passando sui bordi
 
     def set_length(self, n: int) -> None:
@@ -72,6 +73,12 @@ class Timeline(QWidget):
     def set_keys(self, keys: list[int], names: list[str] | None = None) -> None:
         self._keys, self._key_names = list(keys), list(names or [])
         self.update()
+
+    def set_locked(self, locked: bool) -> None:
+        """Bloccata, la barra sposta solo il video: niente trascinamenti di bordi e chiavi, niente rinomina."""
+        self._locked = locked
+        self._grab = self._key = None
+        self.unsetCursor()
 
     def set_position(self, i: int) -> None:
         self._pos = i
@@ -205,6 +212,15 @@ class Timeline(QWidget):
         return i if d <= 5 else None
 
     def mousePressEvent(self, e) -> None:
+        if self._locked:                                # su chiave o bordo va comunque al frame esatto
+            key, edge = self._key_at(e.position()), self._edge_at(e.position())
+            if key is not None:
+                self.seek_requested.emit(self._keys[key])
+            elif edge is not None:
+                self.seek_requested.emit(self._reps[edge[0]][0 if edge[1] == "start" else 1])
+            else:
+                self._seek_to(e.position().x())
+            return
         self._key = self._key_at(e.position()) if e.button() == Qt.MouseButton.LeftButton else None
         if self._key is not None:                       # clic: va al suo frame; poi si trascina
             self._grab, self._grab_x, self._dragged = None, e.position().x(), False
@@ -219,7 +235,7 @@ class Timeline(QWidget):
         self.seek_requested.emit(self._reps[i][0 if edge == "start" else 1])
 
     def mouseDoubleClickEvent(self, e) -> None:
-        i = self._key_at(e.position())
+        i = None if self._locked else self._key_at(e.position())
         if i is not None:
             self._grab = self._key = None
             self.key_rename.emit(i)
@@ -227,7 +243,7 @@ class Timeline(QWidget):
     def mouseMoveEvent(self, e) -> None:
         x = e.position().x()
         if not e.buttons() & Qt.MouseButton.LeftButton:
-            if self._key_at(e.position()) is not None or self._edge_at(e.position()):
+            if not self._locked and (self._key_at(e.position()) is not None or self._edge_at(e.position())):
                 self.setCursor(Qt.CursorShape.SizeHorCursor)
             else:
                 self.unsetCursor()

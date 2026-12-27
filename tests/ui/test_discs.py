@@ -285,5 +285,5 @@ def test_press_and_drag_on_bar_graph_moves_video(win):
         QApplication.sendEvent(g.viewport(), move)
         QApplication.processEvents()
         assert win.discs._index == frame
-        assert g._cursors[0].value() == pytest.approx(frame / win.player.fps)
+        assert g._cursor_x == pytest.approx(frame / win.player.fps)
     QTest.mouseRelease(g.viewport(), LEFT, Qt.KeyboardModifier.NoModifier, at(30))

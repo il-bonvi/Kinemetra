@@ -39,6 +39,12 @@ class Clock(QObject):
         self.step = max(0, min(step, self.n - 1))
         self.moved.emit(self.step)
 
+    def jump(self, step: int) -> None:
+        """Come `seek`, ma in riproduzione riparte da li'."""
+        self.seek(step)
+        if self.playing:
+            self._restart()
+
     def move(self, delta: int) -> None:
         self.pause()
         self.seek(self.step + delta)

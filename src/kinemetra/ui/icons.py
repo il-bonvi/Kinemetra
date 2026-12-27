@@ -7,7 +7,7 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap, QPolygonF
+from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPen, QPixmap, QPolygonF
 
 from kinemetra.ui import theme
 
@@ -90,7 +90,18 @@ def _sliders(p, c):
         p.restore()
 
 
+def _padlock(p, closed: bool) -> None:
+    p.drawRoundedRect(QRectF(5.5, 11, 13, 9.5), 2, 2)
+    path = QPainterPath(QPointF(8.5, 11))
+    path.lineTo(8.5, 8)
+    path.arcTo(QRectF(8.5, 4, 7, 8), 180, -180)
+    path.lineTo(15.5, 11 if closed else 8.5)      # aperto: l'archetto non entra nel corpo
+    p.drawPath(path)
+    _line(p, 12, 14.5, 12, 17)
+
+
 _DRAW: dict[str, Callable] = {
+    "lock": lambda p, c: _padlock(p, True), "unlock": lambda p, c: _padlock(p, False),
     "first": _first, "last": _last, "prev": lambda p, c: _step(p, c, -1, False),
     "next": lambda p, c: _step(p, c, 1, False), "prev10": lambda p, c: _step(p, c, -1, True),
     "next10": lambda p, c: _step(p, c, 1, True), "play": _play, "pause": _pause, "minus": _minus, "plus": _plus,

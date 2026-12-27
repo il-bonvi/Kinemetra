@@ -46,6 +46,39 @@ def _check_difference(room):
     room.clock.seek(0)
 
 
+def _check_series(room):
+    """Serie: le rep di A in un grafico con la loro tabella; B e i comandi di riproduzione spariscono."""
+    from kinemetra.reps import RepList
+
+    a = room.slots[0]
+    saved, rep = a.reps, a.rep
+    room.series_chip.setChecked(True)
+    reps = RepList()
+    for start, end in ((2, 12), (15, 27), (30, 44)):
+        reps.add(start, end)
+    a.reps = reps
+    room.refresh()
+    view = room.series
+    assert not view.isHidden() and room.slots[1].isHidden() and room.graphs.isHidden() and room.transport.isHidden()
+    assert view.table.rowCount() == 5 and len(view.lifts) == 3
+    view.pick(1)
+    assert view.picked == 1
+    view.pick(1)
+    assert view.picked is None
+    key = view.data.keys[0]
+    was = key in view._chosen
+    room._series_angle(key, not was)
+    assert (key in view.plots) is (not was)
+    room._series_angle(key, was)
+    a.reps = RepList()
+    room.refresh()
+    assert view.data is None and view.table.rowCount() == 0 and "almeno 2 rep" in room.note.text()
+    a.reps, a.rep = saved, rep
+    room.side_chip.setChecked(True)
+    assert view.isHidden() and not room.slots[1].isHidden() and not room.transport.isHidden()
+    assert not room.graphs.isHidden()
+
+
 def _check_trails(room):
     """Scie: spente di base, solo nei sovrapposti; si allungano o sono intere."""
     trails = room.trails
@@ -165,6 +198,7 @@ def test_dal_video_alla_stanza_affiancati_e_sovrapposti(win, clip, monkeypatch):
     _check_bar(room)
     _check_difference(room)
     _check_trails(room)
+    _check_series(room)
     plot = room.graphs.plots["knee"]
     plot.setXRange(10, 20)
     plot.recenter_btn.click()

@@ -57,6 +57,7 @@ class Prefetch:
                 break
         return got
 
-    def stop(self) -> None:
+    def stop(self, wait: bool = True) -> None:
         self._stop.set()
-        self._thread.join(timeout=1.0)
+        if wait:
+            self._thread.join(timeout=1.0)

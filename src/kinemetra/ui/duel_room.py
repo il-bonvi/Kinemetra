@@ -1,4 +1,4 @@
-"""Stanza Confronto: due alzate (o due rep) affiancate o sovrapposte, con un solo comando di riproduzione."""
+"""Stanza Confronto: due alzate (o due rep) affiancate o sovrapposte (o tutta una serie), con un solo comando di riproduzione."""
 
 from __future__ import annotations
 
@@ -26,6 +26,7 @@ from kinemetra.ui.duel_picker import Choice
 from kinemetra.ui.duel_skeleton import DuelSkeleton
 from kinemetra.ui.duel_slider import KeySlider, mark_keys
 from kinemetra.ui.duel_scale import DuelScale
+from kinemetra.ui.duel_series import SeriesView, rep_lifts, show_series
 from kinemetra.ui.duel_slot import DuelSlot
 from kinemetra.ui.duel_trails import DuelTrails
 from kinemetra.ui.overlay_style import OverlayStyle
@@ -64,7 +65,10 @@ class DuelRoom(QWidget):
         head = DuelHeader()
         self.side_chip, self.over_chip, self.pct_chip, self.real_chip = (
             head.side_chip, head.over_chip, head.pct_chip, head.real_chip)
+        self.series_chip = head.series_chip
         self.keys_chip, self.size = head.keys_chip, DuelScale()
+        self.series = SeriesView()
+        self.series.hide()
         self.size_chip = self.size.chip
         self.video_chip, self.far_chip, self.gonio_chip = head.video_chip, head.far_chip, head.gonio_chip
         self.skeleton_btn = head.skeleton_btn
@@ -97,6 +101,7 @@ class DuelRoom(QWidget):
         self.loop_chip.toggled.connect(lambda on: setattr(self.clock, "loop", on))
         self.graphs = DuelGraphs()
         self.graphs.selection_changed.connect(self._redraw)
+        self.series.toggled.connect(self._series_angle)
         self.graphs.keys_requested.connect(lambda: keys_popup(self))
         self.graphs.seek_requested.connect(self._jump)
         head.metrics_chip.toggled.connect(self.graphs.set_metrics_shown)
@@ -108,6 +113,7 @@ class DuelRoom(QWidget):
         ml.setSpacing(3)
         ml.addWidget(self.slot_split, 3)
         ml.addWidget(self.canvas, 4)
+        ml.addWidget(self.series, 5)
         ml.addWidget(self.size)                          # scala di B, solo nei sovrapposti
         self.size.hide()
         ml.addWidget(self.slider)
@@ -130,6 +136,8 @@ class DuelRoom(QWidget):
         split.setChildrenCollapsible(False)
         split.setStretchFactor(0, 1)             # ingrandendo la finestra crescono i video
         split.setStretchFactor(1, 0)
+        self.series_hides = (self.real_chip, self.pct_chip, self.keys_chip, head.skeleton_btn, head.bar_btn,
+                             head.trail_btn, head.metrics_chip, head.gonio_chip, head.video_chip, head.far_chip)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(12, 6, 12, 4)
         lay.setSpacing(4)
@@ -139,11 +147,14 @@ class DuelRoom(QWidget):
         self.clock.moved.connect(self._on_step)
         self.clock.playing_changed.connect(self.transport.set_playing)
         for s in self.slots:
+            self.clock.playing_changed.connect(s.view.set_fast)    # in riproduzione, ridimensionamento veloce
+        for s in self.slots:
             s.chosen.connect(lambda path, slot=s: self.load(slot, path))
             s.changed.connect(self.refresh)
             s.view.element_clicked.connect(
                 lambda kind, key, pos, slot=s: self.skeleton.show_hits([(slot.tag, slot.path, kind, key)], pos))
         self.side_chip.toggled.connect(lambda _on: self.refresh())
+        self.series_chip.toggled.connect(lambda _on: self.refresh())
         self.pct_chip.toggled.connect(lambda _on: self.refresh())
         self.real_chip.toggled.connect(lambda _on: self.refresh())
         self.size.changed.connect(self._scale_changed)
@@ -257,6 +268,11 @@ class DuelRoom(QWidget):
     # --- stato -----------------------------------------------------------------------------
     def refresh(self) -> None:
         """Dopo un cambio di video, rep o vista: coppia, inquadratura, orologio, grafico."""
+        series = self.series_chip.isChecked()
+        show_series(self, series)
+        if series:
+            self._refresh_series()
+            return
         a, b = (s.lift() for s in self.slots)
         over = self.overlaid and a is not None and b is not None
         self._pair = self._timing = self._aligned = None
@@ -298,6 +314,22 @@ class DuelRoom(QWidget):
         self._plot()
         self._redraw()
 
+    def _refresh_series(self) -> None:
+        self.clock.pause()
+        a = self.slots[0]
+        if a.full is None:
+            return
+        try:
+            self.series.set_data(rep_lifts(a.full, a.reps), self.graphs._chosen)
+            self.say("")
+        except ValueError as exc:
+            self.say(str(exc))
+
+    def _series_angle(self, key: str, on: bool) -> None:
+        self.graphs._toggle(key, on)                     # stessa scelta nelle altre viste
+        self.graphs.chips.set_curves(self.graphs.colors, self.graphs._chosen & set(self.graphs.colors))
+        self._refresh_series()
+
     def _plot(self) -> None:
         self._aligned = None
         if self._pair is not None:
@@ -330,8 +362,7 @@ class DuelRoom(QWidget):
         self._redraw()
 
     def _slid(self, value: int) -> None:
-        self.clock.pause()
-        self.clock.seek(value)
+        self.clock.jump(value)
 
     def _rebalance(self) -> None:
         """Sono cambiate le cose da mostrare sotto: si ricalcola, anche dopo un bordo spostato."""
@@ -354,12 +385,12 @@ class DuelRoom(QWidget):
         QTimer.singleShot(0, self._balance)
 
     def _jump(self, pos: float) -> None:
-        self.clock.pause()
-        self.clock.seek(round(pos * (self.clock.n - 1)))
+        self.clock.jump(round(pos * (self.clock.n - 1)))
 
     def _on_step(self, step: int) -> None:
         self.slider.blockSignals(True)
-        self.slider.setValue(step)
+        if not self.slider.isSliderDown():       # mentre lo si tiene, resta sotto il mouse
+            self.slider.setValue(step)
         self.slider.blockSignals(False)
         self.graphs.set_position(self.clock.pos)
         self._redraw()
@@ -374,6 +405,8 @@ class DuelRoom(QWidget):
     def _redraw(self) -> None:
         frames = self.current_frames()
         lifts = [s.lift() for s in self.slots]
+        if self.series_chip.isChecked():
+            return
         if frames == [None, None]:
             self.time.setText("—")
             return

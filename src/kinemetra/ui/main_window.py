@@ -129,7 +129,7 @@ class MainWindow(JobMixin, QMainWindow):
         self.bar.style_source = self.appearance.style
         self.appearance.changed.connect(self.bar.redraw)
         self.bar.message.connect(self.statusBar().showMessage)
-        self.bar.seek_requested.connect(lambda i: (self.player.pause(), self.player.seek(i)))
+        self.bar.seek_requested.connect(self.player.jump)         # clic sul grafico: non ferma
         self.bar.state_changed.connect(self._update_graphs)
         self.bar_panel.dataset_requested.connect(lambda: export_disc_dataset(self))
         self.bar_panel.graph_place_toggled.connect(lambda: self._place_bar_graph(not self.bar_below))
@@ -170,8 +170,9 @@ class MainWindow(JobMixin, QMainWindow):
         tr.play_toggled.connect(p.toggle)
         tr.speed_changed.connect(p.set_speed)
         tr.view_changed.connect(self.view.set_view_mode)
-        self.timeline.seek_requested.connect(lambda i: (p.pause(), p.seek(i)))
-        self.graph.seek_requested.connect(lambda i: (p.pause(), p.seek(i)))
+        self.timeline.seek_requested.connect(p.jump)
+        self.graph.seek_requested.connect(p.jump)
+        p.jumped.connect(self._refresh)                  # ciclo della rep in cui si e' saltati
         self.view.file_dropped.connect(self.open_path)
         pn.set_in.connect(self.set_in)
         pn.set_out.connect(self.set_out)
@@ -431,7 +432,7 @@ class MainWindow(JobMixin, QMainWindow):
 
     # --- tagli -------------------------------------------------------------------------
     def set_in(self) -> None:
-        if not self.player.loaded:
+        if not self.player.loaded or self.reps.blocked():
             return
         self.mark_in = self.player.index
         if self.mark_out is not None and self.mark_out < self.mark_in:
@@ -439,7 +440,7 @@ class MainWindow(JobMixin, QMainWindow):
         self._refresh()
 
     def set_out(self) -> None:
-        if not self.player.loaded:
+        if not self.player.loaded or self.reps.blocked():
             return
         self.mark_out = self.player.index
         if self.mark_in is not None and self.mark_in > self.mark_out:

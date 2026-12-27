@@ -23,7 +23,8 @@ class DuelHeader(QHBoxLayout):
         self.real_chip = chip("Tempo reale", "Partono insieme e ognuna dura quanto dura", True)
         self.pct_chip = chip("0–100 %", "Inizio e fine coincidono, qualunque sia la durata")
         self.keys_chip = chip("Punti chiave", "Fondo, lockout… coincidono (si segnano nel video con K)")
-        for pair in ((self.side_chip, self.over_chip), (self.real_chip, self.pct_chip, self.keys_chip)):
+        self.series_chip = chip("Serie", "Tutte le rep di un video (A) in un grafico, con media e dispersione")
+        for pair in ((self.side_chip, self.over_chip, self.series_chip), (self.real_chip, self.pct_chip, self.keys_chip)):
             group = QButtonGroup(self)
             for c in pair:
                 group.addButton(c)
@@ -35,7 +36,7 @@ class DuelHeader(QHBoxLayout):
         self.video_chip.setChecked(saved.value("duel/video", True, type=bool))
         self.addWidget(QLabel("<span style='font-size:20px; font-weight:600'>Confronto</span>"))
         self.addSpacing(16)
-        for w in (self.side_chip, self.over_chip):
+        for w in (self.side_chip, self.over_chip, self.series_chip):
             self.addWidget(w)
         self.addSpacing(16)
         for w in (self.real_chip, self.pct_chip, self.keys_chip):
