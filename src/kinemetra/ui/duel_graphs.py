@@ -8,7 +8,7 @@ from PySide6.QtWidgets import QComboBox, QGridLayout, QHBoxLayout, QLabel, QVBox
 
 import pyqtgraph as pg
 
-from kinemetra.compare import Aligned, Lift
+from kinemetra.compare import Aligned, Lift, difference
 from kinemetra.ui.angle_overlay import AngleLabel
 from kinemetra.ui.compare_plot import ComparePlot
 from kinemetra.ui.duel_metrics import DuelMetrics
@@ -17,9 +17,11 @@ from kinemetra.ui.graph_legend import ChipRow
 from kinemetra.ui.kit import Button
 
 PER_ROW = 3
-TALL = 270              # con le metriche aperte la parte sotto si allarga: la tabella deve leggersi
+BASE = 210              # altezza dei grafici: il resto va ai video
+PLOT = 110              # altezza minima di una riga di grafici
 QUANTITIES = (("Angolo (°)", "angle"), ("Velocità angolare (°/s)", "vel"),
-              ("Velocità per 1 % di alzata", "norm"))
+              ("Velocità per 1 % di alzata", "norm"),
+              ("Differenza B − A (°)", "diff"))
 
 
 def curves(al: Aligned, key: str, quantity: str) -> tuple[np.ndarray, np.ndarray, str]:
@@ -54,6 +56,8 @@ def angle_labels(lift: Lift, frame: int, keys: list[str], colors: dict[str, str]
 class DuelGraphs(QWidget):
     selection_changed = Signal()
     keys_requested = Signal()
+    seek_requested = Signal(float)      # posizione 0..1 sull'asse comune
+    height_changed = Signal()           # cambiata l'altezza che serve qui sotto
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
@@ -88,8 +92,11 @@ class DuelGraphs(QWidget):
         self.metrics = DuelMetrics()
         shown = _settings().value("duel/metrics", False, type=bool)
         self.metrics.setVisible(shown)
-        self.setMinimumHeight(TALL if shown else 0)
+        self.metrics.csv.setVisible(shown)
+        top.addWidget(self.metrics.csv, 0, Qt.AlignmentFlag.AlignTop)
+        self._wanted = 0
         left = QVBoxLayout()
+        left.setSpacing(4)
         left.addLayout(top)
         left.addWidget(self._none)
         left.addLayout(self._grid, 1)
@@ -106,7 +113,21 @@ class DuelGraphs(QWidget):
     def set_metrics_shown(self, on: bool) -> None:
         _settings().setValue("duel/metrics", on)
         self.metrics.setVisible(on)
-        self.setMinimumHeight(TALL if on else 0)
+        self.metrics.csv.setVisible(on)
+        self._resize()
+
+    def wanted_height(self) -> int:
+        """Quanto serve per grafici e metriche senza scorrere."""
+        rows = max(1, (len(self.visible_keys()) + PER_ROW - 1) // PER_ROW)
+        plots = 34 + rows * (PLOT + 6)
+        table = self.metrics.table_height() if not self.metrics.isHidden() else 0
+        return max(BASE, plots, table)
+
+    def _resize(self) -> None:
+        wanted = self.wanted_height()
+        if wanted != self._wanted:          # solo se cambia: il bordo trascinato a mano resta
+            self._wanted = wanted
+            self.height_changed.emit()
 
     def set_data(self, aligned: Aligned | None, label_a: str = "", label_b: str = "",
                  lifts: tuple[Lift, Lift] | None = None) -> None:
@@ -125,6 +146,11 @@ class DuelGraphs(QWidget):
         if self._data is not None:
             for line in self._cursors:
                 line.setValue(pos * self._data[0].x[-1])
+
+    def _jump(self, x: float) -> None:
+        if self._data is not None:
+            end = float(self._data[0].x[-1])
+            self.seek_requested.emit(min(max(x / end, 0.0), 1.0))
 
     def _toggle(self, key: str, on: bool) -> None:
         self._chosen.add(key) if on else self._chosen.discard(key)
@@ -147,7 +173,8 @@ class DuelGraphs(QWidget):
             for i, key in enumerate(shown):
                 plot = ComparePlot()
                 plot._legend.hide()                      # A e B hanno i colori delle intestazioni
-                plot.setMinimumHeight(110)
+                plot.setMinimumHeight(PLOT)
+                plot.jump.connect(self._jump)
                 line = pg.InfiniteLine(angle=90, pen=pg.mkPen("w", width=1.5))
                 plot.addItem(line, ignoreBounds=True)
                 self._grid.addWidget(plot, i // PER_ROW, i % PER_ROW)
@@ -156,10 +183,20 @@ class DuelGraphs(QWidget):
         self._none.setVisible(bool(self._keys) and not shown)
         if self._lifts is not None:
             self.metrics.set_lifts(*self._lifts, shown)
+        self._resize()
         if self._data is None:
             return
         al, label_a, label_b = self._data
+        diff = self.quantity.currentData() == "diff"
         for key, plot in self.plots.items():
+            plot.setToolTip("Sopra lo zero: angolo di B più grande di A.\n"
+                            "Clic: vai a quel momento (vicino al punto: al massimo)." if diff else "")
+            if diff:
+                d, unreliable, peak = difference(al, key)
+                plot.set_difference(al.x, d, unreliable, peak, self.colors[key], al.xlabel,
+                                    f"{key} B − A (°)", al.bounds, al.mode == "keys")
+                plot.setLabel("left", f"{key} B − A (°)", color=self.colors[key])
+                continue
             a, b, ylabel = curves(al, key, self.quantity.currentData())
             plot.set_curves(al.x, a, b, al.unreliable_a[key], al.unreliable_b[key],
                             label_a, label_b, al.xlabel, ylabel, al.bounds, al.mode == "keys")

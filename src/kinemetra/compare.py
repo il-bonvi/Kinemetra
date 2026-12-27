@@ -193,6 +193,16 @@ def align(a: Lift, b: Lift, mode: str = "keys", keys: list[str] | None = None) -
                    out["ua"], out["ub"], bounds)
 
 
+def difference(al: Aligned, key: str) -> tuple[np.ndarray, np.ndarray, int | None]:
+    """B − A di un angolo sull'asse comune, «non affidabile» (A o B) e indice dello scostamento
+    piu' grande tra i tratti affidabili (None se non ce ne sono)."""
+    diff = al.b[key] - al.a[key]
+    unreliable = al.unreliable_a[key] | al.unreliable_b[key]
+    size = np.where(unreliable, np.nan, np.abs(diff))
+    peak = int(np.nanargmax(size)) if np.isfinite(size).any() else None
+    return diff, unreliable, peak
+
+
 def lift_metrics(lift: Lift) -> dict[str, float]:
     """Durate e, per ogni angolo, minimo, massimo, escursione e velocita' angolare di picco."""
     m = {"Durata (s)": lift.duration}

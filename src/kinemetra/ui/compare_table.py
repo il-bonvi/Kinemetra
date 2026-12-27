@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QTableWidget, QTableWidgetItem
+from PySide6.QtWidgets import QHeaderView, QTableWidget, QTableWidgetItem
 
 
 class CompareTable(QTableWidget):
@@ -30,4 +30,6 @@ class CompareTable(QTableWidget):
                 if c:
                     item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
                 self.setItem(r, c, item)
-        self.resizeColumnsToContents()
+        for c in range(self.columnCount()):       # una colonna che si allarga da sola resta tale
+            if self.horizontalHeader().sectionResizeMode(c) != QHeaderView.ResizeMode.Stretch:
+                self.resizeColumnToContents(c)

@@ -35,15 +35,18 @@ class DuelSlot(QFrame):
         head.addWidget(QLabel(f"<b style='color:{color}; font-size:18px'>{tag}</b>"))
         self.title = QLabel("Scegli un video")
         self.title.setMinimumWidth(80)
-        head.addWidget(self.title, 1)
-        self.change = Button("Cambia video", "secondary")
-        self.change.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.change.clicked.connect(lambda _c=False: self.show_picker())
-        head.addWidget(self.change)
+        head.addWidget(self.title)
         self.rep_row = QWidget()
         self._chips_lay = FlowLayout(gap=4)
         self.rep_row.setLayout(self._chips_lay)
         self.chips: list[Chip] = []
+        head.addSpacing(8)
+        head.addWidget(self.rep_row, 1)              # stessa riga del titolo: i video restano alti
+        head.addStretch(0)
+        self.change = Button("Cambia video", "secondary")
+        self.change.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.change.clicked.connect(lambda _c=False: self.show_picker())
+        head.addWidget(self.change)
         # pagina 0: scelta dal catalogo; pagina 1: immagine
         self.picker = VideoPicker()
         self.picker.chosen.connect(self.chosen)
@@ -55,8 +58,8 @@ class DuelSlot(QFrame):
         self.pages.addWidget(self.view)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(4)
         lay.addLayout(head)
-        lay.addWidget(self.rep_row)
         lay.addWidget(self.pages, 1)
         self.show_picker()
 

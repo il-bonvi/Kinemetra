@@ -26,6 +26,26 @@ def _load_done(room):
         QApplication.processEvents()
 
 
+def _check_difference(room):
+    """Grafico B − A: clic sul grafico porta li', e vicino al massimo va esattamente sul massimo."""
+    graphs = room.graphs
+    before = graphs.quantity.currentData()
+    graphs.quantity.setCurrentIndex(graphs.quantity.findData("diff"))
+    assert graphs.plots
+    plot = next(iter(graphs.plots.values()))
+    end = room._aligned.x[-1]
+    plot.click_at(end)
+    assert room.clock.step == room.clock.n - 1
+    plot.click_at(-end)                                   # fuori dall'asse: resta all'inizio
+    assert room.clock.step == 0
+    if plot.peak is not None:
+        plot.click_at(plot.peak + 2 * plot.getViewBox().viewPixelSize()[0])
+        assert room.clock.step == round(plot.peak / end * (room.clock.n - 1))
+    graphs.quantity.setCurrentIndex(graphs.quantity.findData(before))
+    assert plot.peak is None
+    room.clock.seek(0)
+
+
 def _check_bar(room):
     """Traiettoria nel confronto: spenta di base, poi nei due modi, con il colore del lato."""
     from kinemetra.barbell.annotations import Annotations, with_follow
@@ -114,6 +134,7 @@ def test_dal_video_alla_stanza_affiancati_e_sovrapposti(win, clip, monkeypatch):
     room.gonio_chip.setChecked(False)
     assert "%" in room.time.text() and " s" in room.time.text()
     _check_bar(room)
+    _check_difference(room)
     plot = room.graphs.plots["knee"]
     plot.setXRange(10, 20)
     plot.recenter_btn.click()

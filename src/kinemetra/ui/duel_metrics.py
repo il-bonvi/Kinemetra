@@ -11,6 +11,8 @@ from kinemetra.compare import Aligned, Lift, compare_metrics, write_comparison_c
 from kinemetra.ui.compare_table import CompareTable
 from kinemetra.ui.kit import Button
 
+ROW = 21                # altezza di una riga della tabella
+
 
 def metric_rows(a: Lift, b: Lift, angles: list[str]) -> list[tuple[str, float | None, float | None]]:
     """Durata e metriche degli angoli scelti (tutti se non ne e' scelto nessuno)."""
@@ -36,7 +38,8 @@ class DuelMetrics(QWidget):
         super().__init__(parent)
         self.table = CompareTable()
         self.table.set_labels("A", "B")
-        self.table.verticalHeader().setDefaultSectionSize(22)       # piu' righe in poco spazio
+        self.table.verticalHeader().setDefaultSectionSize(ROW)       # piu' righe in poco spazio
+        self.table.verticalHeader().setMinimumSectionSize(ROW)
         self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         self.table.horizontalHeader().setStretchLastSection(False)
         self.csv = Button("Esporta CSV", "secondary", tip="Le curve di tutti gli angoli, accanto al video di A")
@@ -44,10 +47,14 @@ class DuelMetrics(QWidget):
         self.csv.clicked.connect(lambda _c=False: self.export_requested.emit())
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
-        lay.addWidget(self.table, 1)
-        lay.addWidget(self.csv)
+        lay.addWidget(self.table, 1)           # il pulsante CSV sta nella riga sopra i grafici
         self.setMinimumWidth(360)
         self.setMaximumWidth(460)
 
     def set_lifts(self, a: Lift, b: Lift, angles: list[str]) -> None:
         self.table.set_rows(metric_rows(a, b, angles))
+
+    def table_height(self) -> int:
+        """Altezza che mostra tutte le righe senza scorrere."""
+        head = self.table.horizontalHeader().sizeHint().height()
+        return head + self.table.verticalHeader().length() + 2 * self.table.frameWidth()

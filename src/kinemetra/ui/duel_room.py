@@ -6,9 +6,9 @@ from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
-from PySide6.QtCore import QSettings, Qt, Signal
+from PySide6.QtCore import QSettings, Qt, QTimer, Signal
 from PySide6.QtGui import QKeySequence, QShortcut
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QSplitter, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QSizePolicy, QSplitter, QVBoxLayout, QWidget
 
 from kinemetra.compare import align, match_keys
 from kinemetra.superpose import anchor, frames_at, n_steps, superpose
@@ -38,10 +38,14 @@ class DuelRoom(QWidget):
     def __init__(self, params: Callable[[], dict], say: Callable[[str], None],
                  look: Callable[[], OverlayStyle] = OverlayStyle, parent=None) -> None:
         super().__init__(parent)
-        self.params, self.say = params, say
-        self.skeleton = DuelSkeleton(look, say, self)
+        self.params = params
+        self.note = QLabel()                 # i messaggi stanno qui: la barra di stato e' nascosta
+        self.note.setObjectName("Muted")
+        self.note.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.say = lambda text: (self.note.setText(text), self.note.setToolTip(text), say(text))
+        self.skeleton = DuelSkeleton(look, self.say, self)
         self.skeleton.changed.connect(self._skeleton_changed)
-        self.bar = DuelBar(look, say, self)
+        self.bar = DuelBar(look, self.say, self)
         self.bar.changed.connect(self._bar_changed)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.clock = Clock(self)
@@ -88,12 +92,14 @@ class DuelRoom(QWidget):
         self.graphs = DuelGraphs()
         self.graphs.selection_changed.connect(self._redraw)
         self.graphs.keys_requested.connect(lambda: keys_popup(self))
+        self.graphs.seek_requested.connect(self._jump)
         head.metrics_chip.toggled.connect(self.graphs.set_metrics_shown)
         self.graphs.metrics.export_requested.connect(self.export_csv)
 
         media = QWidget()
         ml = QVBoxLayout(media)
         ml.setContentsMargins(0, 0, 0, 0)
+        ml.setSpacing(3)
         ml.addWidget(self.slot_split, 3)
         ml.addWidget(self.canvas, 4)
         ml.addWidget(self.size)                          # scala di B, solo nei sovrapposti
@@ -101,7 +107,8 @@ class DuelRoom(QWidget):
         ml.addWidget(self.slider)
         bar = QHBoxLayout()
         self.time = QLabel("—")
-        bar.addWidget(self.transport, 1)
+        bar.addWidget(self.transport)
+        bar.addWidget(self.note, 1)
         bar.addWidget(self.time)
         bar.addWidget(self.loop_chip)
         ml.addLayout(bar)
@@ -109,11 +116,17 @@ class DuelRoom(QWidget):
         split = QSplitter(Qt.Orientation.Vertical)       # il bordo si trascina: piu' video o piu' grafici
         split.addWidget(media)
         split.addWidget(self.graphs)
+        split.setHandleWidth(6)
+        self._split = split
+        self._dragged = False                    # bordo spostato a mano: non lo si tocca piu'
+        split.splitterMoved.connect(lambda *_: setattr(self, "_dragged", True))
+        self.graphs.height_changed.connect(self._rebalance)
         split.setChildrenCollapsible(False)
-        split.setStretchFactor(0, 3)
-        split.setStretchFactor(1, 2)
+        split.setStretchFactor(0, 1)             # ingrandendo la finestra crescono i video
+        split.setStretchFactor(1, 0)
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(14, 10, 14, 10)
+        lay.setContentsMargins(12, 6, 12, 4)
+        lay.setSpacing(4)
         lay.addLayout(head)
         lay.addWidget(split, 1)
 
@@ -292,7 +305,10 @@ class DuelRoom(QWidget):
         else:
             self.graphs.set_data(self._aligned, a.label, b.label, self._pair)
             self.graphs.set_position(self.clock.pos)
+        appeared = self.graphs.isHidden() and self._aligned is not None
         self.graphs.setVisible(self._aligned is not None)
+        if appeared:
+            QTimer.singleShot(0, self._balance)
 
     def export_csv(self) -> None:
         if self._aligned is None:
@@ -310,6 +326,30 @@ class DuelRoom(QWidget):
     def _slid(self, value: int) -> None:
         self.clock.pause()
         self.clock.seek(value)
+
+    def _rebalance(self) -> None:
+        """Sono cambiate le cose da mostrare sotto: si ricalcola, anche dopo un bordo spostato."""
+        self._dragged = False
+        QTimer.singleShot(0, self._balance)
+
+    def _balance(self) -> None:
+        """Sotto solo quanto serve a grafici e metriche, tutto il resto ai video."""
+        total = sum(self._split.sizes())
+        if total > 0 and not self.graphs.isHidden() and not self._dragged:
+            low = min(self.graphs.wanted_height(), total // 2)      # con tanti angoli la tabella scorre
+            self._split.setSizes([total - low, low])
+
+    def showEvent(self, e) -> None:
+        super().showEvent(e)
+        QTimer.singleShot(0, self._balance)
+
+    def resizeEvent(self, e) -> None:
+        super().resizeEvent(e)
+        QTimer.singleShot(0, self._balance)
+
+    def _jump(self, pos: float) -> None:
+        self.clock.pause()
+        self.clock.seek(round(pos * (self.clock.n - 1)))
 
     def _on_step(self, step: int) -> None:
         self.slider.blockSignals(True)

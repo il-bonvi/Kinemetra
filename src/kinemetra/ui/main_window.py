@@ -205,12 +205,14 @@ class MainWindow(JobMixin, QMainWindow):
         self.player.pause()
         self.duel.leave()
         self.library.refresh()
+        self.statusBar().show()
         menus.apply_room(self, True)
         self.stack.fade_to(self.library)
 
     def show_editor(self) -> None:
         self.duel.leave()
         menus.apply_room(self, False)
+        self.statusBar().show()
         self.stack.fade_to(self.editor_room)
 
     def go_home(self) -> None:
@@ -229,6 +231,7 @@ class MainWindow(JobMixin, QMainWindow):
         self.player.pause()
         menus.apply_room(self, True)
         self.stack.fade_to(self.duel)
+        self.statusBar().setVisible(not self.busy.isHidden())    # vuota toglierebbe solo altezza ai video
         self.duel.enter(menus.duel_choices(self, Choice))
         if from_editor and self.analysis.result is not None:
             rep = self.reps.current if self.reps.current is not None else 0

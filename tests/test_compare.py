@@ -101,3 +101,18 @@ def test_metrics_and_csv(tmp_path):
 def test_angular_velocity_units():
     v = np.arange(0, 50, 2.0)  # 2 gradi per frame
     assert angular_velocity(v, 25)[5] == pytest.approx(50.0)
+
+
+def test_difference_is_b_minus_a_and_peak_ignores_unreliable():
+    from kinemetra.compare import difference
+
+    a, b = squat(30, 2.0, 0.5, "A"), squat(30, 2.0, 0.5, "B", lo=90.0)
+    al = align(a, b, "linear")
+    diff, unreliable, peak = difference(al, "knee")
+    np.testing.assert_allclose(diff, al.b["knee"] - al.a["knee"])
+    assert not unreliable.any() and peak == int(np.argmax(np.abs(diff)))
+    al.unreliable_b["knee"][peak - 3:peak + 4] = True
+    _, unreliable, other = difference(al, "knee")
+    assert unreliable[peak] and abs(other - peak) > 3
+    al.unreliable_a["knee"][:] = True
+    assert difference(al, "knee")[2] is None
