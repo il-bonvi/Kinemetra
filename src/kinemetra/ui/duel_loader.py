@@ -27,6 +27,7 @@ class DuelLoader(QObject):
         self._worker: Worker | None = None
         self._queue: list[tuple[object, str, int | None]] = []
         self._readers: dict[object, FrameReader] = {}
+        self._dropped: set = set()
 
     @property
     def busy(self) -> bool:
@@ -53,6 +54,9 @@ class DuelLoader(QObject):
 
         def done(result):
             self._finish()
+            if slot in self._dropped:                  # riquadro tolto mentre caricava
+                self._next()
+                return
             lift, working, reps = result
             self._close(slot)
             self._readers[slot] = FrameReader(working)
@@ -61,7 +65,8 @@ class DuelLoader(QObject):
 
         def failed(msg):
             self._finish()
-            self.failed.emit(slot, msg)
+            if slot not in self._dropped:
+                self.failed.emit(slot, msg)
             self._next()
 
         self._worker = Worker(job, self)
@@ -72,6 +77,12 @@ class DuelLoader(QObject):
     def read(self, slot, index: int) -> np.ndarray | None:
         reader = self._readers.get(slot)
         return None if reader is None else reader.read(index)
+
+    def drop(self, slot) -> None:
+        """Riquadro tolto: via il suo lettore e i caricamenti in coda."""
+        self._dropped.add(slot)
+        self._queue = [q for q in self._queue if q[0] is not slot]
+        self._close(slot)
 
     def wait(self) -> None:
         """Aspetta il lavoro in corso (chiusura e test)."""

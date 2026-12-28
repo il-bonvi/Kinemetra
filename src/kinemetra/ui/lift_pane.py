@@ -62,12 +62,13 @@ class LiftPane(QFrame):
         p, tr = self.player, self.transport
         p.frame_changed.connect(self._on_frame)
         p.playing_changed.connect(tr.set_playing)
+        p.playing_changed.connect(self.view.set_fast)
         tr.step.connect(p.step)
         tr.to_start.connect(lambda: (p.pause(), p.seek(0)))
         tr.to_end.connect(lambda: (p.pause(), p.seek(p.n_frames - 1)))
         tr.play_toggled.connect(p.toggle)
         tr.speed_changed.connect(p.set_speed)
-        self.timeline.seek_requested.connect(lambda i: (p.pause(), p.seek(i)))
+        self.timeline.seek_requested.connect(p.jump)
         for w in self.findChildren(QWidget):
             w.installEventFilter(self)
         self.set_active(False)

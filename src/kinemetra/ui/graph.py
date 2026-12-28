@@ -6,6 +6,7 @@ import numpy as np
 import pyqtgraph as pg
 from PySide6.QtCore import Qt, Signal
 
+from kinemetra.ui.cursor_plot import CursorCache
 from kinemetra.ui.graph_legend import GraphLegend
 
 PALETTE = ["#4ea8ff", "#ffa94d", "#6bd68a", "#ff6b81", "#c792ea", "#e6d35a", "#5fd4d4", "#b0b0b0"]
@@ -19,12 +20,13 @@ class SecondsAxis(pg.AxisItem):
         return [f"{t} s" for t in super().tickStrings(values, scale, spacing)]
 
 
-class AngleGraph(pg.PlotWidget):
+class AngleGraph(CursorCache, pg.PlotWidget):
     seek_requested = Signal(int)
     curves_changed = Signal(dict, object)       # colori e curve accese: per la lista in Aspetto
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent, axisItems={"bottom": SecondsAxis(orientation="bottom")})
+        self._scrubbing = False
         self.setMinimumHeight(150)
         self.setBackground(None)
         self.setLabel("left", "angolo 2D (°)")
@@ -32,19 +34,20 @@ class AngleGraph(pg.PlotWidget):
         self.setMenuEnabled(False)
         self.hideButtons()                      # niente «A» (scala automatica)
         self.setMouseEnabled(x=False, y=False)
-        self._cursor = pg.InfiniteLine(angle=90, pen=pg.mkPen("w", width=1.5))
-        self.addItem(self._cursor)
         self._fps = 25.0
         self._n = 0
         self._items: list = []
         self._reps: list[tuple[int, int]] = []
         self._rep_items: list = []
+        self._turns: list[int] = []          # frame delle inversioni segnate
+        self._turn_items: list = []
         self._yrange: tuple[float, float] | None = None
-        self.scene().sigMouseClicked.connect(self._clicked)
         self.curve_legend = GraphLegend(self)
         self.curve_legend.hide()
         self.curve_toggled = self.curve_legend.toggled
         self.getViewBox().sigResized.connect(lambda *_: self._fit())
+        self.init_cursor(self.getViewBox())
+        self.set_cursor(0.0)
 
     def colors(self, keys: list[str]) -> dict[str, str]:
         return {k: PALETTE[i % len(PALETTE)] for i, k in enumerate(keys)}
@@ -128,6 +131,21 @@ class AngleGraph(pg.PlotWidget):
                 self._rep_items.append(it)
         self._fit()
 
+    def set_turns(self, turns: list[tuple[int, str, str, float]]) -> None:
+        """Punti di inversione (frame, scritta, colore, altezza della scritta): righe sottili."""
+        for it in self._turn_items:
+            self.removeItem(it)
+        self._turns = [f for f, *_rest in turns]
+        self._turn_items = []
+        for frame, text, hue, height in turns:
+            color = pg.mkColor(hue)
+            color.setAlpha(120)
+            line = pg.InfiniteLine(frame / self._fps, angle=90, label=text,
+                                   labelOpts={"position": height, "color": hue},
+                                   pen=pg.mkPen(color, width=1, style=Qt.PenStyle.DotLine))
+            self._turn_items.append(line)
+            self.addItem(line, ignoreBounds=True)
+
     def resizeEvent(self, ev) -> None:
         super().resizeEvent(ev)
         if "curve_legend" in self.__dict__:
@@ -135,10 +153,39 @@ class AngleGraph(pg.PlotWidget):
             self._make_header()
 
     def set_position(self, frame: int) -> None:
-        self._cursor.setValue(frame / self._fps)
+        self.set_cursor(frame / self._fps)
 
-    def _clicked(self, ev) -> None:
-        if self._n == 0:
-            return
-        x = self.getPlotItem().vb.mapSceneToView(ev.scenePos()).x()
-        self.seek_requested.emit(max(0, min(self._n - 1, round(x * self._fps))))
+    # clic e trascinamento sul grafico spostano il video (qui non si puo' modificare niente)
+    def mousePressEvent(self, ev) -> None:
+        scene = self.mapToScene(ev.position().toPoint())
+        self._scrubbing = (ev.button() == Qt.MouseButton.LeftButton and self._n > 0
+                           and self.getViewBox().sceneBoundingRect().contains(scene))
+        if self._scrubbing:
+            self._seek_at(scene)
+            ev.accept()
+        else:
+            super().mousePressEvent(ev)
+
+    def mouseMoveEvent(self, ev) -> None:
+        if self._scrubbing and ev.buttons() & Qt.MouseButton.LeftButton:
+            self._seek_at(self.mapToScene(ev.position().toPoint()))
+            ev.accept()
+        else:
+            super().mouseMoveEvent(ev)
+
+    def mouseReleaseEvent(self, ev) -> None:
+        if self._scrubbing:
+            self._scrubbing = False
+            ev.accept()
+        else:
+            super().mouseReleaseEvent(ev)
+
+    def _seek_at(self, scene) -> None:
+        box = self.getViewBox()
+        x = box.mapSceneToView(scene).x()
+        frame = round(x * self._fps)
+        reach = 6 * box.viewPixelSize()[0] * self._fps           # vicino a un'inversione: proprio lì
+        near = min(self._turns, key=lambda f: abs(f - x * self._fps), default=None)
+        if near is not None and abs(near - x * self._fps) <= reach:
+            frame = near
+        self.seek_requested.emit(max(0, min(self._n - 1, frame)))

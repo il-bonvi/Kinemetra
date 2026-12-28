@@ -7,9 +7,10 @@ import pyqtgraph as pg
 from PySide6.QtCore import Qt, Signal
 
 from kinemetra.barbell.metrics import BarMetrics
+from kinemetra.ui.cursor_plot import CursorCache
 
 
-class BarGraph(pg.GraphicsLayoutWidget):
+class BarGraph(CursorCache, pg.GraphicsLayoutWidget):
     seek_requested = Signal(int)
 
     def __init__(self, parent=None) -> None:
@@ -31,11 +32,8 @@ class BarGraph(pg.GraphicsLayoutWidget):
             pl.hideButtons()                                # niente «A» (scala automatica)
             pl.setMouseEnabled(x=False, y=False)
             pl.getAxis("left").enableAutoSIPrefix(False)    # sempre cm e m/s, mai «x0.001»
-        self._cursors = [pg.InfiniteLine(angle=90, pen=pg.mkPen("w", width=1.5)) for _ in range(2)]
-        self.p_y.addItem(self._cursors[0])
-        self.p_v.addItem(self._cursors[1])
-        for c in self._cursors:
-            c.setZValue(10)                                 # sopra curve e righe tratteggiate
+        self.init_cursor(self.p_y.vb, self.p_v.vb)
+        self.set_cursor(0.0)
         self._items: list[tuple] = []
 
     def set_data(self, bm: BarMetrics, fps: float) -> None:
@@ -68,8 +66,7 @@ class BarGraph(pg.GraphicsLayoutWidget):
         ev.ignore()                               # la rotella scorre il pannello
 
     def set_position(self, frame: int) -> None:
-        for c in self._cursors:
-            c.setValue(frame / self._fps)
+        self.set_cursor(frame / self._fps)
 
     # premere o trascinare sul grafico sposta il video, come sulla barra del tempo
     def mousePressEvent(self, ev) -> None:

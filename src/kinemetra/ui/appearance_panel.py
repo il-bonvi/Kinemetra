@@ -1,6 +1,6 @@
 """Scheda Aspetto: cosa e come si disegna (scheletro, angoli). Vale in app e nel video esportato.
 
-Ordine delle sezioni (dalla più usata alla più rara): Vista · Bilanciere · Scheletro · Lato lontano ·
+Ordine delle sezioni (dalla più usata alla più rara): Vista · Bilanciere · Scie · Scheletro · Lato lontano ·
 Linee e punti · Colori · Angoli · Ritocchi sul video. «Esporta» sta fisso in basso.
 """
 
@@ -25,6 +25,7 @@ from kinemetra.ui.overlay_style import (CUSTOM, DEFAULT_CUSTOM, DEFAULT_PART_COL
                                         PALETTES, PARTS, POINT_MODES, POINT_STYLES, SIDES, UNCERTAIN, OverlayStyle)
 from kinemetra.ui.scroll import scrollable
 from kinemetra.ui.timecode import format_time
+from kinemetra.ui.trail_box import TrailBox
 
 
 class AppearancePanel(QWidget):
@@ -50,7 +51,7 @@ class AppearancePanel(QWidget):
         side_row.addWidget(QLabel("Lato"))
         side_row.addWidget(self.side, 1)
         lay.addLayout(side_row)
-        self.sections = [self._shown_section(), self._view_section(), self._bar_section(), self._skeleton_section(), self._far_section(),
+        self.sections = [self._shown_section(), self._view_section(), self._bar_section(), self._trail_section(), self._skeleton_section(), self._far_section(),
                          self._lines_section(), self._color_section(), self._angles_section(),
                          self._edits_section()]
         for sec in self.sections:
@@ -93,6 +94,13 @@ class AppearancePanel(QWidget):
         self.bar = BarBox()
         self.bar.changed.connect(self.changed)
         sec.add(self.bar)
+        return sec
+
+    def _trail_section(self) -> Section:
+        sec = Section("Scie", opened=False)
+        self.trails = TrailBox()
+        self.trails.changed.connect(self.changed)
+        sec.add(self.trails)
         return sec
 
     def _skeleton_section(self) -> Section:
@@ -210,7 +218,7 @@ class AppearancePanel(QWidget):
     def _footer(self) -> QVBoxLayout:
         foot = QVBoxLayout()
         foot.setContentsMargins(6, 4, 6, 6)
-        note = QLabel("Il video esportato mostra quello che vedi qui: vista, scheletro, angoli spuntati, traiettoria.")
+        note = QLabel("Il video esportato mostra quello che vedi qui: vista, scheletro, angoli spuntati, traiettoria, scie.")
         note.setWordWrap(True)
         foot.addWidget(note)
         self.export = QPushButton("Esporta video annotato…  [Ctrl+Maiusc+V]")

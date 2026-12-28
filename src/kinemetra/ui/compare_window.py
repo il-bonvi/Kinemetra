@@ -15,7 +15,7 @@ from kinemetra.angles import load_preset
 from kinemetra.compare import (Lift, align, auto_keyframes, compare_metrics, load_lift,
                                write_comparison_csv)
 from kinemetra.ingest import ingest
-from kinemetra.ui.compare_plot import ComparePlot
+from kinemetra.ui.compare_plot import COLOR_A, COLOR_B, ComparePlot
 from kinemetra.ui.compare_table import CompareTable
 from kinemetra.ui.lift_pane import LiftPane
 from kinemetra.ui.workers import Worker
@@ -249,7 +249,8 @@ class CompareWindow(QMainWindow):
             norm = q == "norm" and al.mode != "real"
             ya, yb = (al.velocity(c, v, norm) for c, v in ((al.a[k], al.va[k]), (al.b[k], al.vb[k])))
             ylabel = f"{k}: " + ("velocità normalizzata (°/% alzata)" if norm else "velocità angolare (°/s)")
-        self.plot.set_curves(al.x, ya, yb, al.unreliable_a[k], al.unreliable_b[k], a.label, b.label,
+        self.plot.set_curves(al.x, [(ya, al.unreliable_a[k], COLOR_A, a.label),
+                                    (yb, al.unreliable_b[k], COLOR_B, b.label)],
                              al.xlabel, ylabel, al.bounds, al.mode == "keys")
 
     def export_csv(self) -> None:

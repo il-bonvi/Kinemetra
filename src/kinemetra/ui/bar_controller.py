@@ -27,6 +27,7 @@ class BarController(QObject):
         super().__init__(parent)
         self.view, self.graph, self.panel = view, graph, panel
         self.style_source = OverlayStyle   # cosa mostrare guardando il video (scheda Aspetto)
+        self.quick = None                  # interruttori rapidi sul video (`QuickView`)
         self.video: Path | None = None
         self.info: VideoInfo | None = None
         self.traj = None               # la rep corrente: metriche, grafico, disegno
@@ -166,12 +167,16 @@ class BarController(QObject):
         if self.view.picking and self.view.pick_mode == "scale":
             self.view.set_bar(self._path(), self._current(), self._ring(), self._ref)
         elif self._drawing:            # si traccia: tutta la rep e i punti di scala; il disco è dell'editor
-            path = self._path() if self.panel.show_overlay.isChecked() else None
+            shown = self.panel.show_overlay.isChecked()
+            if self.quick is not None:
+                shown = self.quick.show_item("path", shown)
+            path = self._path() if shown else None
             self.view.set_bar(path, None, 0.0, marks)
         else:                          # si guarda: decide la scheda Aspetto (di base niente)
             t = self.traj
             shape = None if t is None else bar_shape(t.xy, t.ring, self._index, (0, len(t.xy) - 1),
-                                                     self.style_source())
+                                                     self.style_source() if self.quick is None
+                                                     else self.quick.apply(self.style_source()))
             if shape is None:
                 self.view.set_bar(None)
             else:

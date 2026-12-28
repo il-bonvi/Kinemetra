@@ -20,6 +20,8 @@ from kinemetra.ui.correct_controller import CorrectController
 from kinemetra.ui.correct_panel import CorrectPanel
 from kinemetra.ui.disc_controller import DiscController
 from kinemetra.ui.command_palette import CommandPalette
+from kinemetra.ui.quick_view import QuickView
+from kinemetra.ui.turn_marks import JOINTS
 from kinemetra.ui.video_overlays import ContextBar, Hud
 from kinemetra.ui.duel_room import DuelRoom
 from kinemetra.ui.duel_picker import Choice
@@ -124,11 +126,12 @@ class MainWindow(JobMixin, QMainWindow):
         self.correct.message.connect(self.statusBar().showMessage)
         self.correct.reviewed_changed.connect(self.timeline.set_reviewed)
         self.correct.seek_requested.connect(lambda i: (self.player.pause(), self.player.seek(i)))
+        self.analysis.spans_source = lambda: [(r.start, r.end) for r in self.reps.reps]
         self.bar = BarController(self.view, self.bar_graph, self.bar_panel, self)
         self.bar.style_source = self.appearance.style
         self.appearance.changed.connect(self.bar.redraw)
         self.bar.message.connect(self.statusBar().showMessage)
-        self.bar.seek_requested.connect(lambda i: (self.player.pause(), self.player.seek(i)))
+        self.bar.seek_requested.connect(self.player.jump)         # clic sul grafico: non ferma
         self.bar.state_changed.connect(self._update_graphs)
         self.bar_panel.dataset_requested.connect(lambda: export_disc_dataset(self))
         self.bar_panel.graph_place_toggled.connect(lambda: self._place_bar_graph(not self.bar_below))
@@ -169,8 +172,9 @@ class MainWindow(JobMixin, QMainWindow):
         tr.play_toggled.connect(p.toggle)
         tr.speed_changed.connect(p.set_speed)
         tr.view_changed.connect(self.view.set_view_mode)
-        self.timeline.seek_requested.connect(lambda i: (p.pause(), p.seek(i)))
-        self.graph.seek_requested.connect(lambda i: (p.pause(), p.seek(i)))
+        self.timeline.seek_requested.connect(p.jump)
+        self.graph.seek_requested.connect(p.jump)
+        p.jumped.connect(self._refresh)                  # ciclo della rep in cui si e' saltati
         self.view.file_dropped.connect(self.open_path)
         pn.set_in.connect(self.set_in)
         pn.set_out.connect(self.set_out)
@@ -205,12 +209,14 @@ class MainWindow(JobMixin, QMainWindow):
         self.player.pause()
         self.duel.leave()
         self.library.refresh()
+        self.statusBar().show()
         menus.apply_room(self, True)
         self.stack.fade_to(self.library)
 
     def show_editor(self) -> None:
         self.duel.leave()
         menus.apply_room(self, False)
+        self.statusBar().show()
         self.stack.fade_to(self.editor_room)
 
     def go_home(self) -> None:
@@ -229,6 +235,7 @@ class MainWindow(JobMixin, QMainWindow):
         self.player.pause()
         menus.apply_room(self, True)
         self.stack.fade_to(self.duel)
+        self.statusBar().setVisible(not self.busy.isHidden())    # vuota toglierebbe solo altezza ai video
         self.duel.enter(menus.duel_choices(self, Choice))
         if from_editor and self.analysis.result is not None:
             rep = self.reps.current if self.reps.current is not None else 0
@@ -286,6 +293,9 @@ class MainWindow(JobMixin, QMainWindow):
         self.setWindowTitle(f"Kinemetra — {self.working.name}")
         self.editor.topbar.set_context(self.context_of(str(self.working)) if self.context_of else self.working.name)
         link.load_look(self)          # per ultimo: un problema dell'aspetto non deve fermare l'apertura
+        self.quick.reset()
+        self.quick.show()
+        self.quick.place()
         state = "riutilizzato" if res.reused else "convertito"
         self.statusBar().showMessage(f"{self.working.name}: {o.width}x{o.height}, {o.fps:g} fps, "
                                      f"{o.n_frames} frame ({state}).")
@@ -301,6 +311,7 @@ class MainWindow(JobMixin, QMainWindow):
         top.palette_clicked.connect(self.palette.open)
         top.primary_clicked.connect(self._primary)
         self.view.resized.connect(self.ctx_bar.place)
+        self._setup_quick_view()
         self.ctx_bar.action.connect(self._ctx_action)
         self.correct.reviewed_changed.connect(self._on_reviewed)
         self.analysis.result_changed.connect(self._update_progress)
@@ -309,6 +320,30 @@ class MainWindow(JobMixin, QMainWindow):
         self.transport.speed_changed.connect(lambda _s: self._update_hud())
         self.transport.view_changed.connect(lambda _m: self._update_hud())
         self._update_progress()
+
+    def _setup_quick_view(self) -> None:
+        def saved() -> dict:
+            st = self.appearance.style()
+            return {"path": st.bar_path != "off", "disc": st.bar_disc, "trail": st.trail != "off",
+                    "skeleton": self.analysis_panel.skeleton.isChecked(), "turns": False}
+
+        def available() -> dict:
+            pose, bar = self.analysis.analysis is not None, (self.bar.full or self.bar.traj) is not None
+            return {"path": bar, "disc": bar, "skeleton": pose, "trail": pose, "turns": pose}
+
+        def redraw() -> None:
+            self.analysis.redraw_overlay()
+            self.bar.redraw()
+
+        quick = self.quick = QuickView(self.view, saved, available)
+        self.analysis.quick = self.bar.quick = quick
+        quick.add_joints({k: v[0] for k, v in JOINTS.items()}, self.analysis.turns.joints)
+        quick.changed.connect(redraw)
+        for signal in (self.appearance.changed, self.analysis_panel.skeleton.toggled,
+                       self.analysis.result_changed, self.bar.state_changed):
+            signal.connect(lambda *_: quick.sync())
+        self.view.resized.connect(quick.place)
+        self.view.turn_clicked.connect(lambda i: (self.player.pause(), self.player.seek(i)))
 
     def toggle_hud(self) -> None:
         on = not self.hud.shown_by_user
@@ -427,7 +462,7 @@ class MainWindow(JobMixin, QMainWindow):
 
     # --- tagli -------------------------------------------------------------------------
     def set_in(self) -> None:
-        if not self.player.loaded:
+        if not self.player.loaded or self.reps.blocked():
             return
         self.mark_in = self.player.index
         if self.mark_out is not None and self.mark_out < self.mark_in:
@@ -435,7 +470,7 @@ class MainWindow(JobMixin, QMainWindow):
         self._refresh()
 
     def set_out(self) -> None:
-        if not self.player.loaded:
+        if not self.player.loaded or self.reps.blocked():
             return
         self.mark_out = self.player.index
         if self.mark_in is not None and self.mark_in > self.mark_out:

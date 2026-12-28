@@ -13,6 +13,7 @@ from kinemetra.pose.skeleton import BONES, INDEX
 from kinemetra.ui.bar_overlay import paint_bar
 from kinemetra.ui.hit_test import hit
 from kinemetra.ui.overlay_style import BONE_PART, POINT_PART, OverlayStyle
+from kinemetra.ui.trail_paint import paint_trails
 
 MARGIN = 28
 NAMES = {i: n for n, i in INDEX.items()}
@@ -26,6 +27,7 @@ class Pose:
     side: str           # lato vicino: "left" | "right"
     style: OverlayStyle = OverlayStyle()    # parti, linee e punti tolti
     bar: tuple | None = None                # (percorso, disco, ellisse, punta) nelle stesse coordinate
+    trails: tuple | list = ()               # scie: [(punti (m, 2), non affidabili (m,))]
 
 
 def bones_for(side: str, both: bool) -> list[tuple[int, int]]:
@@ -100,6 +102,8 @@ class SkeletonCanvas(QWidget):
             if pose.bar is not None:
                 path, current, ring, dot = pose.bar
                 paint_bar(p, self.map, path, current, ring, style=pose.style, dot=dot)
+        for pose in self.poses:
+            paint_trails(p, self.map, pose.trails, QColor(pose.color))
         for pose in self.poses:
             self._paint(p, pose)
 

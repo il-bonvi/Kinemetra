@@ -16,6 +16,8 @@ from kinemetra.ui.hit_test import hit
 from kinemetra.ui.overlay_paint import paint_skeleton
 from kinemetra.ui.overlay_style import OverlayStyle
 from kinemetra.ui.point_edit import PointEditor
+from kinemetra.ui.trail_paint import paint_trails
+from kinemetra.ui.turn_marks import paint_turns, turn_at
 from kinemetra.ui.zoom import ZoomState
 
 
@@ -24,6 +26,7 @@ class VideoView(QWidget):
     image_clicked = Signal(float, float)  # in pixel del video, solo in modalita' scelta
     element_clicked = Signal(str, str, object)  # ("point"|"bone", chiave, posizione sullo schermo)
     resized = Signal()
+    turn_clicked = Signal(int)                  # clic su un punto di inversione: il suo frame
     zoom_changed = Signal(float)                # 1.0 = video intero
 
     def __init__(self, parent=None) -> None:
@@ -43,6 +46,8 @@ class VideoView(QWidget):
         self.picking = False
         self.pick_mode = "athlete"  # chi ha chiesto il clic: athlete, bar o scale
         self._bar: tuple | None = None  # (percorso (n,2), posizione (x,y), ellisse, segni, punta)
+        self._trails: tuple = ([], None)  # (scie, colore)
+        self._turns: list = []             # (x, y, scritta, frame) delle inversioni da mostrare
         self._zs = ZoomState()
         self.editor = PointEditor(self)    # correzione dei punti trascinandoli (scheda Correggi)
         self.discs = DiscEditor(self)
@@ -83,7 +88,7 @@ class VideoView(QWidget):
 
     def _rebuild(self) -> None:
         """Prepara l'immagine mostrata: la parte visibile del frame, ridotta alla dimensione sullo
-        schermo e in RGB. Il costo dipende dalla finestra e non dal video (un frame 4K si disegna
+        schermo e in BGRA. Il costo dipende dalla finestra e non dal video (un frame 4K si disegna
         come uno Full HD); con lo zoom si ritaglia, quindi il dettaglio resta quello del video."""
         import cv2
 
@@ -102,9 +107,9 @@ class VideoView(QWidget):
             size = (max(2, int((box[2] - box[0]) * k)), max(2, int((box[3] - box[1]) * k)))
             frame = cv2.resize(frame, size, interpolation=cv2.INTER_LINEAR if self.fast
                                else cv2.INTER_AREA)
-        self._rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+        self._rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2BGRA)     # il formato dello schermo: si copia senza convertire
         ih, iw = self._rgb.shape[:2]
-        self._img = QImage(self._rgb.data, iw, ih, self._rgb.strides[0], QImage.Format.Format_RGB888)
+        self._img = QImage(self._rgb.data, iw, ih, self._rgb.strides[0], QImage.Format.Format_RGB32)
 
     # --- zoom --------------------------------------------------------------------------
     @property
@@ -159,6 +164,8 @@ class VideoView(QWidget):
         self._img = self._skeleton = self._rgb = self._frame = None
         self._zs.reset(self._w, self._h)
         self._angles = []
+        self._trails = ([], None)
+        self._turns = []
         self._boxes = np.empty((0, 4))
         self.update()
 
@@ -166,6 +173,16 @@ class VideoView(QWidget):
         self._skeleton = None if xy is None else (xy, unreliable if unreliable is not None
                                                   else np.zeros(len(xy), bool))
         self.update()
+
+    def set_trails(self, trails: list, color: QColor | None = None) -> None:
+        """Scie delle articolazioni (pixel del video), vedi `trail_paint`."""
+        self._trails = (trails, color)
+        self.update()
+
+    def set_turns(self, turns: list) -> None:
+        if turns != self._turns:
+            self._turns = turns
+            self.update()
 
     def set_angles(self, labels: list[AngleLabel]) -> None:
         self._angles = labels
@@ -246,12 +263,15 @@ class VideoView(QWidget):
         if self._bar is not None:
             path, current, ring, marks, dot = self._bar
             paint_bar(p, lambda x, y: self._to_widget(x, y, r), path, current, ring, marks, self.style, dot)
+        if self._trails[0]:
+            paint_trails(p, lambda x, y: self._to_widget(x, y, r), *self._trails)
         if self._angles:
             paint_angles(p, self._angles, lambda x, y: self._to_widget(x, y, r), self.style, "under")
         if self._skeleton is not None:
             paint_skeleton(p, lambda x, y: self._to_widget(x, y, r), *self._skeleton, self.style)
         if self._angles:
             paint_angles(p, self._angles, lambda x, y: self._to_widget(x, y, r), self.style)
+        paint_turns(p, lambda x, y: self._to_widget(x, y, r), self._turns)
         self.editor.paint(p, lambda x, y: self._to_widget(x, y, r), rp)
         p.setClipRect(lp)
         self.discs.paint(p, lambda x, y: self._to_widget(x, y, left))
@@ -311,6 +331,11 @@ class VideoView(QWidget):
         if self.discs.press(e) or self.editor.press(e):
             return
         if not self.picking:
+            r = self._rects()[1]
+            frame = turn_at(self._turns, lambda x, y: self._to_widget(x, y, r), e.position())
+            if frame is not None:
+                self.turn_clicked.emit(frame)
+                return
             self._click_element(e)
             return
         left, right = self._rects()

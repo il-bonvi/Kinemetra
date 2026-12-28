@@ -33,6 +33,7 @@ def run_export(win) -> None:
     opt.bar = bar_data is not None and (opt.style.bar_path != "off" or opt.style.bar_disc)
     if data is None:
         data = OverlayData()
+    data.trail_spans = [(r.start, r.end) for r in win.reps.reps]
     if bar_data is not None:
         data.bar_path, data.bar_size = bar_data
         data.bar_spans = [(r.start, r.end) for r in win.reps.reps]

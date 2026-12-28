@@ -145,52 +145,79 @@ def match_keys(a: Lift, b: Lift) -> tuple[Lift, Lift]:
                  for lift, idx in ((a, ia), (b, ib)))
 
 
-def key_reference(a: Lift, b: Lift) -> np.ndarray:
-    """Posizione (0-100 %) di inizio, punti chiave e fine: ogni fase dura la media delle due."""
-    if len(a.keys) != len(b.keys):
-        raise ValueError(f"Numero di punti chiave diverso: {a.label} {len(a.keys)}, "
-                         f"{b.label} {len(b.keys)}.")
-    d = (np.diff(a.anchors()) / a.fps + np.diff(b.anchors()) / b.fps) / 2
+def match_keys_all(lifts: list[Lift]) -> list[Lift]:
+    """Come `match_keys`, con piu' alzate: restano i nomi che la prima ha in comune con tutte."""
+    ref, others = lifts[0], lifts[1:]
+    for other in others:
+        ref = match_keys(ref, other)[0]
+    return [ref, *(match_keys(ref, other)[1] for other in others)]
+
+
+def key_reference(*lifts: Lift) -> np.ndarray:
+    """Posizione (0-100 %) di inizio, punti chiave e fine: ogni fase dura la media delle alzate."""
+    ref = lifts[0]
+    for other in lifts[1:]:
+        if len(other.keys) != len(ref.keys):
+            raise ValueError(f"Numero di punti chiave diverso: {ref.label} {len(ref.keys)}, "
+                             f"{other.label} {len(other.keys)}.")
+    d = np.mean([np.diff(lift.anchors()) / lift.fps for lift in lifts], axis=0)
     return np.concatenate([[0.0], np.cumsum(d) / d.sum() * 100])
 
 
-def timing(a: Lift, b: Lift, mode: str) -> tuple[np.ndarray, np.ndarray, np.ndarray, list[float], str]:
-    """Asse comune e, per ogni sua posizione, il frame (frazionario) di A e di B."""
+def timing(lifts: list[Lift], mode: str) -> tuple[np.ndarray, list[np.ndarray], list[float], str]:
+    """Asse comune e, per ogni sua posizione, il frame (frazionario) di ciascuna alzata."""
     if mode not in MODES:
         raise ValueError(f"Modo di allineamento sconosciuto: {mode}")
     if mode == "real":
-        total = max(a.duration, b.duration)
-        x = np.linspace(0, total, N_SAMPLES)
-        fa, fb = a.start + x * a.fps, b.start + x * b.fps
-        fa[fa > a.end], fb[fb > b.end] = np.nan, np.nan
-        return x, fa, fb, [0.0, a.duration, b.duration], "tempo (s)"
+        x = np.linspace(0, max(lift.duration for lift in lifts), N_SAMPLES)
+        frames = [lift.start + x * lift.fps for lift in lifts]
+        for lift, f in zip(lifts, frames):
+            f[f > lift.end] = np.nan
+        return x, frames, [0.0, *(lift.duration for lift in lifts)], "tempo (s)"
     x = np.linspace(0, 100, N_SAMPLES)
     if mode == "linear":
-        aa, ab, ref = [a.start, a.end], [b.start, b.end], np.array([0.0, 100.0])
+        ref, anchors = np.array([0.0, 100.0]), [[lift.start, lift.end] for lift in lifts]
     else:
-        aa, ab, ref = a.anchors(), b.anchors(), key_reference(a, b)
-    return x, np.interp(x, ref, aa), np.interp(x, ref, ab), [float(v) for v in ref], "alzata (%)"
+        ref, anchors = key_reference(*lifts), [lift.anchors() for lift in lifts]
+    return x, [np.interp(x, ref, a) for a in anchors], [float(v) for v in ref], "alzata (%)"
+
+
+def align_all(lifts: list[Lift], mode: str = "keys", keys: list[str] | None = None) -> list[Aligned]:
+    """Porta le alzate su un asse comune. La prima e' il riferimento (`a`); per ciascuna delle altre
+    un `Aligned` con lei in `b`, tutti sullo stesso asse e con gli stessi angoli."""
+    if mode not in MODES:
+        raise ValueError(f"Modo di allineamento sconosciuto: {mode}")
+    for lift in lifts:
+        lift.validate()
+    common = [k for k in lifts[0].values if all(k in o.values for o in lifts[1:])] if keys is None else keys
+    if not common:
+        raise ValueError("Le alzate non hanno angoli in comune: usa lo stesso preset.")
+    x, frames, bounds, xlabel = timing(lifts, mode)
+    sampled = []
+    for lift, f in zip(lifts, frames):
+        values, vel, unreliable = {}, {}, {}
+        for k in common:
+            values[k] = _sample(lift.values[k], f)
+            vel[k] = _sample(angular_velocity(lift.values[k], lift.fps), f)
+            unreliable[k] = _sample(lift.unreliable[k].astype(float), f) > 0
+        sampled.append((values, vel, unreliable))
+    va, vva, ua = sampled[0]
+    return [Aligned(mode, x, xlabel, list(common), va, v, vva, vv, ua, u, bounds) for v, vv, u in sampled[1:]]
 
 
 def align(a: Lift, b: Lift, mode: str = "keys", keys: list[str] | None = None) -> Aligned:
     """Porta le due alzate su un asse comune."""
-    if mode not in MODES:
-        raise ValueError(f"Modo di allineamento sconosciuto: {mode}")
-    a.validate()
-    b.validate()
-    common = [k for k in a.values if k in b.values] if keys is None else keys
-    if not common:
-        raise ValueError("Le due alzate non hanno angoli in comune: usa lo stesso preset.")
-    x, fa, fb, bounds, xlabel = timing(a, b, mode)
-    out = {name: {} for name in ("a", "b", "va", "vb", "ua", "ub")}
-    for k in common:
-        for lift, f, v, vel, un in ((a, fa, "a", "va", "ua"), (b, fb, "b", "vb", "ub")):
-            s = lift.values[k]
-            out[v][k] = _sample(s, f)
-            out[vel][k] = _sample(angular_velocity(s, lift.fps), f)
-            out[un][k] = _sample(lift.unreliable[k].astype(float), f) > 0
-    return Aligned(mode, x, xlabel, list(common), out["a"], out["b"], out["va"], out["vb"],
-                   out["ua"], out["ub"], bounds)
+    return align_all([a, b], mode, keys)[0]
+
+
+def difference(al: Aligned, key: str) -> tuple[np.ndarray, np.ndarray, int | None]:
+    """B − A di un angolo sull'asse comune, «non affidabile» (A o B) e indice dello scostamento
+    piu' grande tra i tratti affidabili (None se non ce ne sono)."""
+    diff = al.b[key] - al.a[key]
+    unreliable = al.unreliable_a[key] | al.unreliable_b[key]
+    size = np.where(unreliable, np.nan, np.abs(diff))
+    peak = int(np.nanargmax(size)) if np.isfinite(size).any() else None
+    return diff, unreliable, peak
 
 
 def lift_metrics(lift: Lift) -> dict[str, float]:

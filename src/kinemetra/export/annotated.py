@@ -46,6 +46,8 @@ class OverlayData:
     bar_size: np.ndarray | None = None        # (n, 3) ellisse del disco, o (n,) diametro in pixel
     bar_spans: list | None = None             # [(inizio, fine)] delle rep; None = tutto il video
     style_for: Callable[[int], OverlayStyle] | None = None  # frame -> aspetto (lato lontano a intervalli)
+    side: str = "right"                       # lato vicino, per le scie
+    trail_spans: list | None = None           # [(inizio, fine)] delle rep; vuoto = tutto il video
 
 
 def output_size(w: int, h: int, max_height: int | None) -> tuple[int, int]:
@@ -67,11 +69,12 @@ def _paint(frame: np.ndarray, i: int, data: OverlayData, opt: ExportOptions,
            vw: int, vh: int, x0: float = 0.0) -> None:
     """Disegna l'overlay del frame `i` sul buffer BGR `frame` (in place)."""
     from PySide6.QtCore import QPointF
-    from PySide6.QtGui import QImage, QPainter
+    from PySide6.QtGui import QColor, QImage, QPainter
 
     from kinemetra.ui.angle_overlay import paint_angles
     from kinemetra.ui.bar_overlay import bar_shape, paint_bar
     from kinemetra.ui.overlay_paint import paint_skeleton
+    from kinemetra.ui.trail_paint import paint_trails, video_trails
 
     h = frame.shape[0]
     z = max(1.0, h / REF_HEIGHT)           # pennelli e testo come nella vista, ingranditi
@@ -88,6 +91,10 @@ def _paint(frame: np.ndarray, i: int, data: OverlayData, opt: ExportOptions,
             if shape is not None:
                 path, current, ring, dot = shape
                 paint_bar(p, to_w, path, current, ring, style=opt.style, dot=dot)
+        if data.points is not None:
+            st = data.style_for(i) if data.style_for else opt.style
+            paint_trails(p, to_w, video_trails(data.points, data.unreliable, data.side, data.trail_spans, i, opt.style),
+                         QColor(*st.line_color(f"{data.side[0]}_knee")))
         labels = data.labels(i) if opt.angles and data.labels is not None else None
         if labels:
             paint_angles(p, labels, to_w, opt.style, "under")

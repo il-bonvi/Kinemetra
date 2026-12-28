@@ -50,8 +50,8 @@ def test_allineamento_per_punti_chiave():
     a = Lift("A", 30.0, values, values, 0, 40, [10])
     b = Lift("B", 30.0, values, values, 0, 60, [40])
     x = key_reference(a, b)[1] / 100                              # il fondo di A e di B insieme
-    assert frames_at(a, b, x, "keys") == pytest.approx((10, 40))
-    assert frames_at(a, b, 1.0, "keys") == pytest.approx((40, 60))
+    assert frames_at(a, b, pos=x, mode="keys") == pytest.approx((10, 40))
+    assert frames_at(a, b, pos=1.0, mode="keys") == pytest.approx((40, 60))
 
 
 def test_stessa_grandezza_solo_a_richiesta():
@@ -75,6 +75,22 @@ def test_punti_chiave_affiancati_per_nome():
     b = Lift("B", 30.0, values, values, 0, 90, [20, 70], key_names=["Fondo", "lockout"])
     ma, mb = match_keys(a, b)
     assert ma.keys == [30, 60] and mb.keys == [20, 70]
-    x = position_of(ma, mb, 0, 30, "keys")
-    assert x == pytest.approx(position_of(ma, mb, 1, 20, "keys"))          # i due fondi insieme
-    assert frames_at(ma, mb, x, "keys") == pytest.approx((30, 20))
+    x = position_of([ma, mb], 0, 30, "keys")
+    assert x == pytest.approx(position_of([ma, mb], 1, 20, "keys"))          # i due fondi insieme
+    assert frames_at(ma, mb, pos=x, mode="keys") == pytest.approx((30, 20))
+
+
+def test_trail_follows_near_joint_up_to_the_frame():
+    from kinemetra.superpose import anchor, pose_at, trail
+    from kinemetra.pose.skeleton import INDEX
+
+    points = np.zeros((10, len(INDEX), 2))
+    points[:, INDEX["r_hip"], 0] = np.arange(10)
+    lift = Lift("A", 30.0, {}, {}, 2, 8, points=points)
+    origin = anchor(lift)
+    xy, bad = trail(lift, "hip", 4.5, origin)
+    np.testing.assert_allclose(xy[:, 0], [2, 3, 4, 4.5])
+    assert not bad.any()
+    np.testing.assert_allclose(xy[-1], pose_at(lift, 4.5, origin)[0][INDEX["r_hip"]])
+    whole, _ = trail(lift, "hip", 4.5, origin, mirror=True, scale=2.0, whole=True)
+    np.testing.assert_allclose(whole[:, 0], -2 * np.arange(2, 9))

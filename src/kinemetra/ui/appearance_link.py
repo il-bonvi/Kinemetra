@@ -49,7 +49,7 @@ def save_look(win) -> None:
         pass
 
 
-_HIDDEN = dict(bar_path="off", bar_disc=False)     # un video mai impostato parte dal solo scheletro
+_HIDDEN = dict(bar_path="off", bar_disc=False, trail="off")     # un video mai impostato parte dal solo scheletro
 
 
 def _set_angles(win, on: bool) -> None:
