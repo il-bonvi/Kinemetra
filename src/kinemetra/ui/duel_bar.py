@@ -109,9 +109,10 @@ class DuelBar(QObject):
         for name in (*self.choices, *(f"color_{k}" for k, _ in COLORS)):
             self.set_value(name, None)
 
-    def color(self, key: str) -> str:
-        """Colore di "A" o "B" sovrapposti, o di quando sono affiancati (`SIDE`)."""
-        return str(self.saved(f"color_{key}") or BASE.get(key) or self.look().bar_color)
+    def color(self, key: str, default: str | None = None) -> str:
+        """Colore di un lato ("A", "B"…) sovrapposti, o di quando sono affiancati (`SIDE`).
+        `default`: il colore del lato, per quelli senza una voce nel menu."""
+        return str(self.saved(f"color_{key}") or BASE.get(key) or default or self.look().bar_color)
 
     def _pick(self, key: str) -> None:
         self._picker = ColorPicker(self.color(key), self.parent())
@@ -128,10 +129,10 @@ class DuelBar(QObject):
         if self.on and loaded and all(s.track is None for s in loaded):
             self.say("Nessun disco disegnato in questi video (scheda Bilanciere ▸ Disegna).")
 
-    def style(self, base: OverlayStyle, tag: str, overlaid: bool) -> OverlayStyle:
+    def style(self, base: OverlayStyle, slot, overlaid: bool) -> OverlayStyle:
         """Lo stile dello scheletro di un lato, più la traiettoria scelta."""
         look = self.look()
-        return replace(base, bar_path=self.path, bar_disc=self.disc, bar_color=self.color(tag if overlaid else SIDE),
+        return replace(base, bar_path=self.path, bar_disc=self.disc, bar_color=self.color(slot.tag, slot.color) if overlaid else self.color(SIDE),
                        bar_width=float(self.saved("width") or look.bar_width),
                        bar_stroke=str(self.saved("stroke") or look.bar_stroke),
                        bar_opacity=look.bar_opacity, bar_dot=look.bar_dot)

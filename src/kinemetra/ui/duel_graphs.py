@@ -1,4 +1,4 @@
-"""Angoli del Confronto: quali guardare, un grafico per angolo (A e B), metriche e goniometri sul video."""
+"""Angoli del Confronto: quali guardare, un grafico per angolo (una curva per video), metriche e goniometri."""
 
 from __future__ import annotations
 
@@ -22,10 +22,11 @@ PLOT = 110              # altezza minima di una riga di grafici
 QUANTITIES = (("Angolo (°)", "angle"), ("Velocità angolare (°/s)", "vel"),
               ("Velocità per 1 % di alzata", "norm"),
               ("Differenza B − A (°)", "diff"))
+DIFF = next(i for i, q in enumerate(QUANTITIES) if q[1] == "diff")
 
 
 def curves(al: Aligned, key: str, quantity: str) -> tuple[np.ndarray, np.ndarray, str]:
-    """Le curve di A e B per la grandezza scelta, con il titolo dell'asse."""
+    """La coppia di curve (riferimento, altro) per la grandezza scelta, con il titolo dell'asse."""
     if quantity == "angle":
         return al.a[key], al.b[key], f"{key} (°)"
     norm = quantity == "norm" and al.mode != "real"          # in tempo reale non c'e' percentuale
@@ -64,7 +65,7 @@ class DuelGraphs(QWidget):
         saved = str(_settings().value("duel/angles", "knee"))
         self._chosen = {k for k in saved.split(";") if k}       # ricordati tra una sessione e l'altra
         self._keys: list[str] = []
-        self._data: tuple[Aligned, str, str] | None = None
+        self._data: list[Aligned] | None = None     # riferimento contro ognuno degli altri
         self.colors: dict[str, str] = {}
         self.plots: dict[str, ComparePlot] = {}
         self._pos = 0.0
@@ -104,7 +105,9 @@ class DuelGraphs(QWidget):
         lay.setContentsMargins(0, 0, 0, 0)
         lay.addLayout(left, 1)
         lay.addWidget(self.metrics)
-        self._lifts: tuple[Lift, Lift] | None = None
+        self._lifts: list[Lift] = []                 # il primo e' il riferimento
+        self._tags: list[str] = []
+        self._colors: list[str] = []
 
     def visible_keys(self) -> list[str]:
         return [k for k in self._keys if k in self._chosen]
@@ -128,15 +131,23 @@ class DuelGraphs(QWidget):
             self._wanted = wanted
             self.height_changed.emit()
 
-    def set_data(self, aligned: Aligned | None, label_a: str = "", label_b: str = "",
-                 lifts: tuple[Lift, Lift] | None = None) -> None:
-        self._lifts = lifts
-        self._data = None if aligned is None else (aligned, label_a, label_b)
-        keys = [] if aligned is None else aligned.keys
+    def set_data(self, aligned: list[Aligned] | None, lifts: list[Lift] | None = None,
+                 tags: list[str] | None = None, colors: list[str] | None = None) -> None:
+        """`lifts`, `tags`, `colors`: uno per video, il riferimento per primo; `aligned[i]` confronta
+        il riferimento con `lifts[i + 1]`."""
+        self._data = aligned or None
+        self._lifts, self._tags, self._colors = lifts or [], tags or [], colors or []
+        keys = [] if not aligned else aligned[0].keys
         if keys != self._keys:
             self._keys = list(keys)
             self.colors = {k: PALETTE[i % len(PALETTE)] for i, k in enumerate(keys)}
             self.chips.set_curves(self.colors, self._chosen & set(keys))
+        text = QUANTITIES[DIFF][0]
+        if len(self._tags) == 2:
+            text = f"Differenza {self._tags[1]} − {self._tags[0]} (°)"
+        elif self._tags:
+            text = f"Differenza da {self._tags[0]} (°)"
+        self.quantity.setItemText(DIFF, text)
         self._draw()
 
     def set_position(self, pos: float) -> None:
@@ -171,30 +182,41 @@ class DuelGraphs(QWidget):
             self.plots = {}
             for i, key in enumerate(shown):
                 plot = ComparePlot()
-                plot._legend.hide()                      # A e B hanno i colori delle intestazioni
+                plot._legend.hide()                      # ogni video ha il colore della sua intestazione
                 plot.setMinimumHeight(PLOT)
                 plot.jump.connect(self._jump)
                 self._grid.addWidget(plot, i // PER_ROW, i % PER_ROW)
                 self.plots[key] = plot
         self._none.setVisible(bool(self._keys) and not shown)
-        if self._lifts is not None:
-            self.metrics.set_lifts(*self._lifts, shown)
+        if self._lifts:
+            self.metrics.set_lifts(self._lifts, self._tags, self._colors, shown)
         self._resize()
         if self._data is None:
             return
-        al, label_a, label_b = self._data
-        diff = self.quantity.currentData() == "diff"
         for key, plot in self.plots.items():
-            plot.setToolTip("Sopra lo zero: angolo di B più grande di A.\n"
-                            "Clic: vai a quel momento (vicino al punto: al massimo)." if diff else "")
-            if diff:
-                d, unreliable, peak = difference(al, key)
-                plot.set_difference(al.x, d, unreliable, peak, self.colors[key], al.xlabel,
-                                    f"{key} B − A (°)", al.bounds, al.mode == "keys")
-                plot.setLabel("left", f"{key} B − A (°)", color=self.colors[key])
-                continue
-            a, b, ylabel = curves(al, key, self.quantity.currentData())
-            plot.set_curves(al.x, a, b, al.unreliable_a[key], al.unreliable_b[key],
-                            label_a, label_b, al.xlabel, ylabel, al.bounds, al.mode == "keys")
-            plot.setLabel("left", ylabel, color=self.colors[key])     # stesso colore del goniometro
+            self._fill(plot, key)
         self.set_position(self._pos)
+
+    def _fill(self, plot: ComparePlot, key: str) -> None:
+        al = self._data[0]
+        quantity = self.quantity.currentData()
+        many = len(self._data) > 1
+        if quantity == "diff":
+            ref, other = self._tags[0], self._tags[1]
+            name = f"da {ref}" if many else f"{other} − {ref}"
+            plot.setToolTip(f"Sopra lo zero: angolo più grande di quello di {ref}.\n"
+                            "Clic: vai a quel momento (vicino al punto: al massimo).")
+            found = []
+            for pair, tag, color in zip(self._data, self._tags[1:], self._colors[1:]):
+                d, unreliable, peak = difference(pair, key)           # con un solo confronto, colore dell'angolo
+                found.append((d, unreliable, peak, color if many else self.colors[key], tag if many else ""))
+            plot.set_difference(al.x, found, al.xlabel, f"{key} {name} (°)", al.bounds, al.mode == "keys")
+            plot.setLabel("left", f"{key} {name} (°)", color=self.colors[key])
+            return
+        plot.setToolTip("")
+        first, _, ylabel = curves(al, key, quantity)
+        found = [(first, al.unreliable_a[key], self._colors[0], self._lifts[0].label)]
+        for pair, lift, color in zip(self._data, self._lifts[1:], self._colors[1:]):
+            found.append((curves(pair, key, quantity)[1], pair.unreliable_b[key], color, lift.label))
+        plot.set_curves(al.x, found, al.xlabel, ylabel, al.bounds, al.mode == "keys")
+        plot.setLabel("left", ylabel, color=self.colors[key])     # stesso colore del goniometro

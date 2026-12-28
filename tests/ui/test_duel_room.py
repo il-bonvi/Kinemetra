@@ -18,6 +18,7 @@ from kinemetra.pose.skeleton import INDEX
 from kinemetra.superpose import size_ratio
 from kinemetra.ui import key_names
 from kinemetra.ui.duel_keys import apply_found
+from kinemetra.ui.duel_videos import free_rep
 
 
 def _load_done(room):
@@ -33,50 +34,71 @@ def _check_difference(room):
     graphs.quantity.setCurrentIndex(graphs.quantity.findData("diff"))
     assert graphs.plots
     plot = next(iter(graphs.plots.values()))
-    end = room._aligned.x[-1]
+    end = room._aligned[0].x[-1]
     plot.click_at(end)
     assert room.clock.step == room.clock.n - 1
     plot.click_at(-end)                                   # fuori dall'asse: resta all'inizio
     assert room.clock.step == 0
-    if plot.peak is not None:
-        plot.click_at(plot.peak + 2 * plot.getViewBox().viewPixelSize()[0])
-        assert room.clock.step == round(plot.peak / end * (room.clock.n - 1))
+    if plot.peaks:
+        plot.click_at(plot.peaks[0] + 2 * plot.getViewBox().viewPixelSize()[0])
+        assert room.clock.step == round(plot.peaks[0] / end * (room.clock.n - 1))
     graphs.quantity.setCurrentIndex(graphs.quantity.findData(before))
-    assert plot.peak is None
+    assert not plot.peaks
     room.clock.seek(0)
 
 
-def _check_series(room):
-    """Serie: le rep di A in un grafico con la loro tabella; B e i comandi di riproduzione spariscono."""
-    from kinemetra.reps import RepList
+def test_rep_libera():
+    assert free_rep(3, set()) == 0 and free_rep(3, {0}) == 1 and free_rep(3, {1}) == 0
+    assert free_rep(2, {0, 1}) == 0 and free_rep(0, set()) is None and free_rep(3, {None, 0, 1}) == 2
 
-    a = room.slots[0]
-    saved, rep = a.reps, a.rep
-    room.series_chip.setChecked(True)
-    reps = RepList()
-    for start, end in ((2, 12), (15, 27), (30, 44)):
-        reps.add(start, end)
-    a.reps = reps
-    room.refresh()
-    view = room.series
-    assert not view.isHidden() and room.slots[1].isHidden() and room.graphs.isHidden() and room.transport.isHidden()
-    assert view.table.rowCount() == 5 and len(view.lifts) == 3
-    view.pick(1)
-    assert view.picked == 1
-    view.pick(1)
-    assert view.picked is None
-    key = view.data.keys[0]
-    was = key in view._chosen
-    room._series_angle(key, not was)
-    assert (key in view.plots) is (not was)
-    room._series_angle(key, was)
-    a.reps = RepList()
-    room.refresh()
-    assert view.data is None and view.table.rowCount() == 0 and "almeno 2 rep" in room.note.text()
-    a.reps, a.rep = saved, rep
+
+def _check_many(room):
+    """Terzo video: colonna in piu' nelle metriche, curve, riferimento cambiabile, sovrapposti a scelta."""
+    a, b = room.slots
+    room.add_video()
+    c = room.slots[2]
+    assert c.tag == "C" and c.lift() is None and not c.remove.isHidden() and c.color != b.color
+    assert {a.rep, b.rep} == {0, 1}
+    room.load(c, str(a.source))                                  # rep tutte prese: la prima
+    _load_done(room)
+    assert c.rep == 0
+    b.select_rep(None)                                           # B libera la rep 1, C la riprende
+    c.show_picker()
+    room.load(c, str(a.source))
+    _load_done(room)
+    assert c.rep == (0 if a.rep == 1 else 1)
+    b.select_rep(0)
+    assert [s.tag for s, _ in room.compared] == ["A", "B", "C"] and len(room._aligned) == 2
+    assert all(f is not None for f in room.current_frames()) and c.view._frame is not None
+    table = room.graphs.metrics.table
+    assert table.columnCount() == 4 and table.horizontalHeaderItem(3).text() == "C"
+    assert "(" in table.item(0, 2).text()                        # differenza accanto al valore
+    plot = next(iter(room.graphs.plots.values()))
+    assert len(plot._items) >= 6                                  # tre curve (piena e tenue)
+    combo = room.graphs.quantity
+    combo.setCurrentIndex(combo.findData("diff"))
+    assert combo.currentText() == "Differenza da A (°)"
+    assert len(next(iter(room.graphs.plots.values())).peaks) == 2
+    combo.setCurrentIndex(combo.findData("angle"))
+    c.tag_btn.click()                                            # C diventa il riferimento
+    assert room.ref is c and room.compared[0][0] is c and c.tag_btn.text() == "C · rif."
+    a.tag_btn.click()
+    room.over_chip.setChecked(True)
+    assert len(room.canvas.poses) == 3 and not c.layer.isHidden()
+    b.layer.setChecked(False)
+    assert len(room.canvas.poses) == 2 and room.drawn == [a, c]
+    b.layer.setChecked(True)
+    room.size.chip.setChecked(True)
+    assert not room.size.target.isHidden() and room.size.target.count() == 2
+    room.size.chip.setChecked(False)
+    assert room.size.of(b) == 1.0 == room.size.of(c)
     room.side_chip.setChecked(True)
-    assert view.isHidden() and not room.slots[1].isHidden() and not room.transport.isHidden()
-    assert not room.graphs.isHidden()
+    room.add_video()
+    assert room.slots[3].tag == "D"
+    c.remove.click()                                             # tolto C, D diventa C
+    assert [s.tag for s in room.slots] == ["A", "B", "C"] and len(room.compared) == 2
+    room.slots[2].remove.click()
+    assert room.slots == [a, b] and a.remove.isHidden() and room.graphs.metrics.table.columnCount() == 4
 
 
 def _check_trails(room):
@@ -198,7 +220,7 @@ def test_dal_video_alla_stanza_affiancati_e_sovrapposti(win, clip, monkeypatch):
     _check_bar(room)
     _check_difference(room)
     _check_trails(room)
-    _check_series(room)
+    _check_many(room)
     plot = room.graphs.plots["knee"]
     plot.setXRange(10, 20)
     plot.recenter_btn.click()

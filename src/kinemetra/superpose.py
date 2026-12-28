@@ -112,7 +112,7 @@ def superpose(a: Lift, b: Lift, mode: str = "linear", scale: float = 1.0) -> Sup
     a.validate()
     b.validate()
     origin_a, origin_b = anchor(a), anchor(b)
-    x, fa, fb, bounds, xlabel = timing(a, b, mode)
+    x, (fa, fb), bounds, xlabel = timing([a, b], mode)
     pa, bad_a = sample(a, fa)
     pb, bad_b = sample(b, fb)
     pa, pb = pa - origin_a, (pb - origin_b) * scale
@@ -123,31 +123,31 @@ def superpose(a: Lift, b: Lift, mode: str = "linear", scale: float = 1.0) -> Sup
 
 
 # --- riproduzione: una posizione comune 0..1 -----------------------------------------------
-def n_steps(a: Lift, b: Lift, mode: str = "linear") -> int:
+def n_steps(*lifts: Lift, mode: str = "linear") -> int:
     """Posizioni della barra comune: un passo vale un frame dell'alzata che ne ha di piu'."""
     if mode == "real":
-        return int(round(max(a.duration, b.duration) * max(a.fps, b.fps))) + 1
-    return max(a.end - a.start, b.end - b.start) + 1
+        return int(round(max(x.duration for x in lifts) * max(x.fps for x in lifts))) + 1
+    return max(x.end - x.start for x in lifts) + 1
 
 
-def frames_at(a: Lift, b: Lift, pos: float, mode: str = "linear") -> tuple[float, float]:
-    """Frame (frazionario) di A e di B alla posizione `pos`; in tempo reale chi finisce prima resta fermo."""
+def frames_at(*lifts: Lift, pos: float, mode: str = "linear") -> tuple[float, ...]:
+    """Frame (frazionario) di ogni alzata alla posizione `pos`; in tempo reale chi finisce prima resta fermo."""
     if mode == "real":
-        t = pos * max(a.duration, b.duration)
-        return min(a.start + t * a.fps, a.end), min(b.start + t * b.fps, b.end)
+        t = pos * max(x.duration for x in lifts)
+        return tuple(min(x.start + t * x.fps, x.end) for x in lifts)
     if mode == "keys":
-        ref = key_reference(a, b)
-        return tuple(float(np.interp(pos * 100, ref, lift.anchors())) for lift in (a, b))
-    return a.start + pos * (a.end - a.start), b.start + pos * (b.end - b.start)
+        ref = key_reference(*lifts)
+        return tuple(float(np.interp(pos * 100, ref, x.anchors())) for x in lifts)
+    return tuple(x.start + pos * (x.end - x.start) for x in lifts)
 
 
-def position_of(a: Lift, b: Lift, side: int, frame: int, mode: str = "linear") -> float:
-    """Posizione 0..1 sull'asse comune del frame di A (`side` 0) o di B (1): l'inverso di `frames_at`."""
-    lift = (a, b)[side]
+def position_of(lifts: list[Lift], index: int, frame: int, mode: str = "linear") -> float:
+    """Posizione 0..1 sull'asse comune di un frame dell'alzata `lifts[index]`: l'inverso di `frames_at`."""
+    lift = lifts[index]
     if mode == "real":
-        return (frame - lift.start) / lift.fps / max(a.duration, b.duration)
+        return (frame - lift.start) / lift.fps / max(x.duration for x in lifts)
     if mode == "keys":
-        return float(np.interp(frame, lift.anchors(), key_reference(a, b))) / 100
+        return float(np.interp(frame, lift.anchors(), key_reference(*lifts))) / 100
     return (frame - lift.start) / (lift.end - lift.start)
 
 

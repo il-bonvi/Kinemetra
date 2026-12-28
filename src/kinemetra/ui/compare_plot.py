@@ -1,4 +1,4 @@
-"""Grafico di confronto: le due alzate sullo stesso asse."""
+"""Grafico di confronto: piu' alzate sullo stesso asse."""
 
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ class ComparePlot(CursorCache, pg.PlotWidget):
         self._legend = self.addLegend(offset=(10, 10))
         self._items: list = []
         self._difference = False
-        self.peak: float | None = None                # posizione dello scostamento massimo
+        self.peaks: list[float] = []                   # posizioni degli scostamenti massimi
         self.scene().sigMouseClicked.connect(self._clicked)
         self.init_cursor(self.getViewBox())
         self.getViewBox().setDefaultPadding(0.1)      # aria attorno alle curve e al pulsante
@@ -54,17 +54,17 @@ class ComparePlot(CursorCache, pg.PlotWidget):
             else:
                 self.removeItem(it)
         self._items = []
-        self._difference, self.peak = False, None
+        self._difference, self.peaks = False, []
         self._legend.clear()
 
-    def set_curves(self, x: np.ndarray, a: np.ndarray, b: np.ndarray, ua: np.ndarray, ub: np.ndarray,
-                   label_a: str, label_b: str, xlabel: str, ylabel: str, bounds: list[float],
-                   show_bounds: bool) -> None:
-        """Curva piena dove i punti sono affidabili, tenue e punteggiata dove non lo sono."""
+    def set_curves(self, x: np.ndarray, curves: list[tuple], xlabel: str, ylabel: str,
+                   bounds: list[float], show_bounds: bool) -> None:
+        """`curves`: (y, non affidabile, colore, nome) per alzata. Curva piena dove i punti sono
+        affidabili, tenue e punteggiata dove non lo sono."""
         self.clear_curves()
         self.setLabel("bottom", xlabel)
         self.setLabel("left", ylabel)
-        for y, un, color, name in ((a, ua, COLOR_A, label_a), (b, ub, COLOR_B, label_b)):
+        for y, un, color, name in curves:
             faint = pg.PlotDataItem(x, y, pen=pg.mkPen(color, width=1, style=Qt.PenStyle.DotLine),
                                     connect="finite")
             solid = pg.PlotDataItem(x, np.where(un, np.nan, y), pen=pg.mkPen(color, width=2.5),
@@ -76,33 +76,41 @@ class ComparePlot(CursorCache, pg.PlotWidget):
             self._add_bounds(bounds)
         self.enableAutoRange()
 
-    def set_difference(self, x: np.ndarray, diff: np.ndarray, unreliable: np.ndarray, peak: int | None,
-                       color: str, xlabel: str, ylabel: str, bounds: list[float], show_bounds: bool) -> None:
-        """Curva B − A con lo zero di riferimento e il punto di scostamento massimo."""
+    def set_difference(self, x: np.ndarray, curves: list[tuple], xlabel: str, ylabel: str,
+                       bounds: list[float], show_bounds: bool) -> None:
+        """Scostamenti dal riferimento, con lo zero e il punto di scostamento massimo di ognuno.
+
+        `curves`: (differenza, non affidabile, indice del massimo o None, colore, sigla o "")."""
         self.clear_curves()
         self._difference = True
         self.setLabel("bottom", xlabel)
         self.setLabel("left", ylabel)
         zero = pg.PlotDataItem([x[0], x[-1]], [0.0, 0.0],           # lo zero resta sempre in vista
                                pen=pg.mkPen("#888888", width=1, style=Qt.PenStyle.DashLine))
-        faint = pg.PlotDataItem(x, diff, pen=pg.mkPen(color, width=1, style=Qt.PenStyle.DotLine),
-                                connect="finite")
-        solid = pg.PlotDataItem(x, np.where(unreliable, np.nan, diff), pen=pg.mkPen(color, width=2.5),
-                                connect="finite")
-        for it in (zero, faint, solid):
-            self.addItem(it)
-            self._items.append(it)
+        self.addItem(zero)
+        self._items.append(zero)
         if show_bounds:
             self._add_bounds(bounds)
-        if peak is not None:
-            self.peak = float(x[peak])
-            dot = pg.ScatterPlotItem([self.peak], [diff[peak]], size=9, pen=pg.mkPen("w"), brush=pg.mkBrush(color))
+        unit = " s" if xlabel.endswith("(s)") else " %"
+        for n, (diff, unreliable, peak, color, tag) in enumerate(curves):
+            faint = pg.PlotDataItem(x, diff, pen=pg.mkPen(color, width=1, style=Qt.PenStyle.DotLine),
+                                    connect="finite")
+            solid = pg.PlotDataItem(x, np.where(unreliable, np.nan, diff), pen=pg.mkPen(color, width=2.5),
+                                    connect="finite")
+            for it in (faint, solid):
+                self.addItem(it)
+                self._items.append(it)
+            if peak is None:
+                continue
+            at = float(x[peak])
+            self.peaks.append(at)
+            dot = pg.ScatterPlotItem([at], [diff[peak]], size=9, pen=pg.mkPen("w"), brush=pg.mkBrush(color))
             self.addItem(dot)
-            unit = " s" if xlabel.endswith("(s)") else " %"
-            where = f"{self.peak:.2f}{unit}" if unit == " s" else f"{self.peak:.0f}{unit}"
-            note = pg.TextItem(f"max {diff[peak]:+.1f}° a {where}", color="w")
+            where = f"{at:.2f}{unit}" if unit == " s" else f"{at:.0f}{unit}"
+            note = pg.TextItem(f"{tag + ': ' if tag else ''}max {diff[peak]:+.1f}° a {where}",
+                               color=color if tag else "w")
             note.setParentItem(self.getViewBox())                   # fisso nell'angolo, non segue lo zoom
-            note.setPos(4, 0)
+            note.setPos(4, n * 15)
             self._items += [dot, note]
         self.enableAutoRange()
 
@@ -120,7 +128,9 @@ class ComparePlot(CursorCache, pg.PlotWidget):
         self.click_at(box.mapSceneToView(event.scenePos()).x())
 
     def click_at(self, x: float) -> None:
-        if self.peak is not None and abs(x - self.peak) <= SNAP_PX * self.getViewBox().viewPixelSize()[0]:
-            x = self.peak
+        if self.peaks:
+            near = min(self.peaks, key=lambda p: abs(x - p))
+            if abs(x - near) <= SNAP_PX * self.getViewBox().viewPixelSize()[0]:
+                x = near
         self.jump.emit(float(x))
 

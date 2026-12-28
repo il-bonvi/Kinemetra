@@ -1,8 +1,13 @@
-"""Tabella delle metriche del confronto."""
+"""Tabella delle metriche del confronto: il primo video e' il riferimento.
+
+Con due video: riferimento, altro e differenza. Con piu' video: una colonna per video e, tra
+parentesi, la differenza dal riferimento.
+"""
 
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QHeaderView, QTableWidget, QTableWidgetItem
 
 
@@ -20,13 +25,37 @@ class CompareTable(QTableWidget):
         self.setHorizontalHeaderLabels(["Metrica", a, b, "B − A"])
 
     def set_rows(self, rows: list[tuple[str, float | None, float | None]]) -> None:
+        """Due alzate: righe (nome, A, B); le intestazioni sono quelle di `set_labels`."""
+        head = [self.horizontalHeaderItem(c).text() for c in (1, 2)]
+        self.set_data(head, [], [(name, [a, b]) for name, a, b in rows])
+        self.set_labels(*head)
+
+    def set_data(self, tags: list[str], colors: list[str],
+                 rows: list[tuple[str, list[float | None]]]) -> None:
+        pair = len(tags) == 2
+        head = ["Metrica", *tags] + ([f"{tags[1]} − {tags[0]}"] if pair else [])
+        if self.columnCount() != len(head):
+            stretch = self.horizontalHeader().sectionResizeMode(0)
+            self.setColumnCount(len(head))
+            self.horizontalHeader().setSectionResizeMode(0, stretch)
+        self.setHorizontalHeaderLabels(head)
+        for c, color in enumerate(colors if not pair else [], 1):
+            self.horizontalHeaderItem(c).setForeground(QColor(color))
         self.setRowCount(len(rows))
-        for r, (name, a, b) in enumerate(rows):
-            diff = None if a is None or b is None else b - a
+        for r, (name, values) in enumerate(rows):
             digits = 1 if "(°" in name else 2                # gradi (e °/s) con un decimale, secondi con due
-            fmt = lambda v: "—" if v is None else f"{v:.{digits}f}"  # noqa: E731
-            for c, text in enumerate([name, fmt(a), fmt(b), "—" if diff is None else f"{diff:+.{digits}f}"]):
-                item = QTableWidgetItem(text)
+            ref = values[0]
+            text = [name]
+            for i, v in enumerate(values):
+                cell = "—" if v is None else f"{v:.{digits}f}"
+                if not pair and i and v is not None and ref is not None:
+                    cell += f" ({v - ref:+.{digits}f})"
+                text.append(cell)
+            if pair:
+                b = values[1]
+                text.append("—" if ref is None or b is None else f"{b - ref:+.{digits}f}")
+            for c, value in enumerate(text):
+                item = QTableWidgetItem(value)
                 if c:
                     item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
                 self.setItem(r, c, item)

@@ -7,20 +7,21 @@ from pathlib import Path
 
 from PySide6.QtWidgets import QMenu, QWidget
 
-from kinemetra.compare import Lift, auto_keyframes, match_keys
+from kinemetra.compare import Lift, auto_keyframes, match_keys_all
 from kinemetra.reps import load_reps, save_reps
 
 EXTREMES = (("min", "Minimo"), ("max", "Massimo"))
 
 
-def keys_note(a: Lift, b: Lift) -> str:
+def keys_note(lifts: list[Lift], tags: list[str]) -> str:
     """Cosa c'e' da sapere sull'allineamento per punti chiave ("" se corrispondono tutti)."""
-    ma, mb = match_keys(a, b)
-    if not ma.keys:
-        return "Nessun punto chiave con lo stesso nome in A e B (K nel video): allineo su inizio e fine."
-    alone = [f"{tag}: {', '.join(n for n in all_.key_names if n not in used.key_names)}"
-             for tag, all_, used in (("solo in A", a, ma), ("solo in B", b, mb)) if len(all_.keys) > len(used.keys)]
-    return f"Punti chiave non usati ({'; '.join(alone)})." if alone else ""
+    used = match_keys_all(lifts)
+    if not used[0].keys:
+        where = " e ".join(tags) if len(tags) == 2 else "tutti i video"
+        return f"Nessun punto chiave con lo stesso nome in {where} (K nel video): allineo su inizio e fine."
+    alone = [f"{tag}: {', '.join(n for n in all_.key_names if n not in kept.key_names)}"
+             for tag, all_, kept in zip(tags, lifts, used) if len(all_.keys) > len(kept.keys)]
+    return f"Punti chiave non usati (solo in {'; in '.join(alone)})." if alone else ""
 
 
 def find_keys(targets: list[tuple[Path, Lift]], angle: str, polarity: str) -> tuple[dict, int]:
@@ -61,7 +62,7 @@ def keys_popup(room) -> None:
     """Il menu «Trova punti chiave» del Confronto (`room`: DuelRoom)."""
     if room._aligned is None:
         return
-    angles = room.graphs.visible_keys() or room._aligned.keys
+    angles = room.graphs.visible_keys() or room._aligned[0].keys
     room._menu = keys_menu(angles, lambda angle, polarity: apply_found(room, angle, polarity), room)
     room._menu.popup(room.graphs.find.mapToGlobal(room.graphs.find.rect().topLeft()))
 

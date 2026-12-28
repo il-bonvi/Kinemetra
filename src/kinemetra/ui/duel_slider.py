@@ -1,4 +1,4 @@
-"""Barra di avanzamento del Confronto con i punti chiave di A (sopra) e di B (sotto)."""
+"""Barra di avanzamento del Confronto con i punti chiave del riferimento (sopra) e degli altri (sotto)."""
 
 from __future__ import annotations
 
@@ -47,15 +47,16 @@ class KeySlider(QSlider):
                 right[side] = left + w + 4
 
 
-def mark_keys(slider: KeySlider, pairs: tuple | None, colors: list[str], mode: str, n: int) -> None:
-    """I punti chiave di A e di B dove cadono con l'allineamento scelto.
+def mark_keys(slider: KeySlider, sets: tuple | None, colors: list[str], mode: str, n: int) -> None:
+    """I punti chiave di ogni alzata dove cadono con l'allineamento scelto.
 
-    `pairs`: (alzate coi punti chiave che allineano, alzate con tutti), o None se non c'e' confronto.
+    `sets`: (alzate coi punti chiave che allineano, alzate con tutti), il riferimento per primo,
+    o None se non c'e' confronto.
     """
     marks = []
-    if pairs and n > 1:
-        timing, full = pairs
-        for side, lift in enumerate(full):
+    if sets and n > 1:
+        timing, full = sets
+        for index, lift in enumerate(full):
             for frame, name in zip(lift.keys, lift.key_names):
-                marks.append((position_of(*timing, side, frame, mode), name, colors[side], side))
+                marks.append((position_of(timing, index, frame, mode), name, colors[index], min(index, 1)))
     slider.set_marks(marks)
