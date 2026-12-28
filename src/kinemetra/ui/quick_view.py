@@ -10,14 +10,15 @@ from collections.abc import Callable
 from dataclasses import replace
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QWidget
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QMenu, QToolButton, QWidget
 
 from kinemetra.ui.kit.chip import Chip
 from kinemetra.ui.overlay_style import OverlayStyle
 
 ITEMS = (("path", "Traiettoria", "Traiettoria del bilanciere"), ("disc", "Bilanciere", "Disco sul video"),
          ("skeleton", "Scheletro", "Scheletro sull'atleta"), ("trail", "Scie", "Scie delle articolazioni"),
-         ("turns", "Inversioni", "Dove l'anca smette di salire o di scendere: clic sul punto per andarci"))
+         ("turns", "Inversioni",
+          "Dove l'articolazione smette di salire o di scendere: clic sul punto per andarci"))
 
 
 class QuickView(QFrame):
@@ -43,6 +44,32 @@ class QuickView(QFrame):
             lay.addWidget(chip)
             self.chips[key] = chip
         self.hide()
+
+    def add_joints(self, names: dict[str, str], chosen: set[str]) -> None:
+        """Il menu accanto a «Inversioni»: di quali articolazioni (`chosen` si aggiorna qui)."""
+        self.joints_button = QToolButton()
+        self.joints_button.setText("▾")
+        self.joints_button.setToolTip("Di quali articolazioni mostrare le inversioni")
+        self.joints_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.joints_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.joints_button.setStyleSheet("QToolButton::menu-indicator { image: none; }")
+        menu = QMenu(self.joints_button)
+        self.joint_actions = {}
+        for key, text in names.items():
+            action = menu.addAction(text)
+            action.setCheckable(True)
+            action.setChecked(key in chosen)
+            action.toggled.connect(lambda on, k=key: self._joint(chosen, k, on))
+            self.joint_actions[key] = action
+        self.joints_button.setMenu(menu)
+        self.layout().addWidget(self.joints_button)
+
+    def _joint(self, chosen: set[str], key: str, on: bool) -> None:
+        chosen.add(key) if on else chosen.discard(key)
+        if on and self.chips["turns"].isEnabled():
+            self._over["turns"] = True             # sceglierne una accende le inversioni
+            self.chips["turns"].setChecked(True)
+        self.changed.emit()
 
     def show_item(self, key: str, saved: bool) -> bool:
         return self._over.get(key, saved)
@@ -73,6 +100,8 @@ class QuickView(QFrame):
         for key, chip in self.chips.items():
             chip.setEnabled(available[key])
             chip.setChecked(available[key] and self.show_item(key, saved[key]))
+        if hasattr(self, "joints_button"):
+            self.joints_button.setEnabled(available["turns"])
         if dropped:
             self.changed.emit()
 

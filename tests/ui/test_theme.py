@@ -79,16 +79,25 @@ def test_field_label_floats_with_text(monkeypatch):
     assert f.label.y() == rest
 
 
-def test_section_animated_open_close(monkeypatch, qtbot_wait=None):
+def test_section_animated_open_close(monkeypatch):
+    from PySide6.QtCore import QElapsedTimer
     from PySide6.QtTest import QTest
+
+    def settle():
+        """Fino a fine animazione: dopo tanti test gli eventi sono lenti, un'attesa fissa non basta."""
+        clock = QElapsedTimer()
+        clock.start()
+        while sec._anim is not None and clock.elapsed() < 10_000:
+            QTest.qWait(20)
+
     monkeypatch.delenv("KINEMETRA_NO_MOTION", raising=False)
     sec = Section("Prova", opened=False)
     sec.add(QLabel("x"))
     sec.show()
     sec.head.click()
     assert sec.body.isVisible()               # si apre subito, poi cresce
-    QTest.qWait(400)
+    settle()
     assert sec.body.maximumHeight() > 10_000   # a fine corsa nessun tetto
     sec.head.click()
-    QTest.qWait(400)
+    settle()
     assert not sec.body.isVisible()

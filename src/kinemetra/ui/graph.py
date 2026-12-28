@@ -131,16 +131,20 @@ class AngleGraph(CursorCache, pg.PlotWidget):
                 self._rep_items.append(it)
         self._fit()
 
-    def set_turns(self, turns: list[tuple[int, str]]) -> None:
-        """Punti di inversione (frame, scritta): righe sottili con la scritta in basso."""
+    def set_turns(self, turns: list[tuple[int, str, str, float]]) -> None:
+        """Punti di inversione (frame, scritta, colore, altezza della scritta): righe sottili."""
         for it in self._turn_items:
             self.removeItem(it)
-        self._turns = [f for f, _text in turns]
-        self._turn_items = [pg.InfiniteLine(
-            f / self._fps, angle=90, label=text, labelOpts={"position": 0.07, "color": "#ffe63c"},
-            pen=pg.mkPen((255, 230, 60, 120), width=1, style=Qt.PenStyle.DotLine)) for f, text in turns]
-        for it in self._turn_items:
-            self.addItem(it, ignoreBounds=True)
+        self._turns = [f for f, *_rest in turns]
+        self._turn_items = []
+        for frame, text, hue, height in turns:
+            color = pg.mkColor(hue)
+            color.setAlpha(120)
+            line = pg.InfiniteLine(frame / self._fps, angle=90, label=text,
+                                   labelOpts={"position": height, "color": hue},
+                                   pen=pg.mkPen(color, width=1, style=Qt.PenStyle.DotLine))
+            self._turn_items.append(line)
+            self.addItem(line, ignoreBounds=True)
 
     def resizeEvent(self, ev) -> None:
         super().resizeEvent(ev)

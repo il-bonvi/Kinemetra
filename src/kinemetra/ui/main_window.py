@@ -21,6 +21,7 @@ from kinemetra.ui.correct_panel import CorrectPanel
 from kinemetra.ui.disc_controller import DiscController
 from kinemetra.ui.command_palette import CommandPalette
 from kinemetra.ui.quick_view import QuickView
+from kinemetra.ui.turn_marks import JOINTS
 from kinemetra.ui.video_overlays import ContextBar, Hud
 from kinemetra.ui.duel_room import DuelRoom
 from kinemetra.ui.duel_picker import Choice
@@ -336,6 +337,7 @@ class MainWindow(JobMixin, QMainWindow):
 
         quick = self.quick = QuickView(self.view, saved, available)
         self.analysis.quick = self.bar.quick = quick
+        quick.add_joints({k: v[0] for k, v in JOINTS.items()}, self.analysis.turns.joints)
         quick.changed.connect(redraw)
         for signal in (self.appearance.changed, self.analysis_panel.skeleton.toggled,
                        self.analysis.result_changed, self.bar.state_changed):

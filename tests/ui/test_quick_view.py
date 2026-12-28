@@ -61,10 +61,25 @@ def test_inversioni_dell_anca_su_video_e_grafico(win, clip):  # noqa: F811
     an.analyze()
     _wait(win)
     assert not win.view._turns and not win.graph._turns
+    win.player.seek(0)
     win.quick.chips["turns"].click()
-    assert win.graph._turns and [t[3] for t in win.view._turns] == win.graph._turns
-    frame = win.view._turns[0][3]
+    frame = win.graph._turns[0]
+    assert not win.view._turns                        # sul video compaiono solo quando avvengono
+    win.player.seek(frame - 1)
+    assert not win.view._turns
+    win.player.seek(frame)
+    assert [t[3] for t in win.view._turns] == [frame]
+    win.player.seek(win.player.n_frames - 1)
+    assert [t[3] for t in win.view._turns] == win.graph._turns
     win.view.turn_clicked.emit(frame)
     assert win.player.index == frame
     win.quick.chips["turns"].click()
     assert not win.view._turns and not win.graph._turns
+
+    hips = {"#ffa23c"}
+    win.player.seek(win.player.n_frames - 1)
+    win.quick.joint_actions["knee"].trigger()          # scegliere un'articolazione accende le inversioni
+    assert win.quick.chips["turns"].isChecked() and win.analysis.turns.joints == {"hip", "knee"}
+    assert {t[4] for t in win.view._turns} >= hips
+    win.quick.joint_actions["hip"].trigger()
+    assert not hips & {t[4] for t in win.view._turns}
