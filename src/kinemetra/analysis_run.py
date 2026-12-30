@@ -12,7 +12,8 @@ from kinemetra.ingest.frames import iter_frames
 from kinemetra.ingest.probe import VideoInfo
 from kinemetra.io.cache import CacheMeta, load_cache, save_cache
 from kinemetra.pose.skeleton import N_POINTS
-from kinemetra.tracking.tracker import NOT_TRACKED, Track, merge_tracks, track_athlete
+from kinemetra.tracking.static import static_track
+from kinemetra.tracking.tracker import DETECTED, NOT_TRACKED, Track, merge_tracks, track_athlete
 from kinemetra.workflow import get_detector, track_file
 
 Progress = Callable[[int], None]
@@ -39,7 +40,8 @@ def _pose_range(video: Path, track: Track, backend, points: np.ndarray, hi: int)
 
 def run_track_and_pose(video: str | Path, info: VideoInfo, click: tuple[float, float], start: int, *,
                        mode: str = "balanced", view: str = "lateral", detector=None, backend=None,
-                       progress: Progress | None = None) -> Path:
+                       progress: Progress | None = None, static: bool = False,
+                       on_mode: Callable[[bool], None] | None = None) -> Path:
     """Segue l'atleta cliccato e ne stima la posa mentre decodifica: un solo passaggio sul video.
 
     Dopo una ripresa (tracking già presente) i frame prima di `start` tengono riquadri e punti salvati,
@@ -65,8 +67,19 @@ def run_track_and_pose(video: str | Path, info: VideoInfo, click: tuple[float, f
         if i < n:
             points[i] = backend.estimate(frame, box)
 
-    track = track_athlete(iter_frames(video), detector or get_detector(), click, start, n_frames=n,
-                          progress=progress, on_frame=pose_here)
+    detector = detector or get_detector()
+    track = static_track(iter_frames(video), detector, click, start, n) if static else None
+    if on_mode:
+        on_mode(track is not None)
+    if track is None:      # non è ferma (o non richiesto): rilevatore su ogni frame
+        track = track_athlete(iter_frames(video), detector, click, start, n_frames=n,
+                              progress=progress, on_frame=pose_here)
+    else:
+        for i, frame in enumerate(iter_frames(video)):
+            if i < n and track.status[i] != NOT_TRACKED:
+                pose_here(i, track.boxes[i], track.status[i], frame)
+            if progress:
+                progress(i)
     if old_track is not None:
         track = merge_tracks(old_track, track)
         if kept is None and start > 0:

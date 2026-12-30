@@ -40,6 +40,7 @@ def test_compare_two_lifts_end_to_end(app, clip, tmp_path):
         an.start_pick()
         _wait(main)
         an._on_click(80, 60)
+        an.panel.static.setChecked(False)  # la posa finta segue il riquadro
         an.analyze()
         _wait(main)
         main.player.seek(5)

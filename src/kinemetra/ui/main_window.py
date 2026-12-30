@@ -12,6 +12,7 @@ from kinemetra.ui import appearance_link as link
 from kinemetra.ui import wheel_guard
 from kinemetra.ui.analysis_controller import AnalysisController
 from kinemetra.ui.analysis_panel import AnalysisPanel
+from kinemetra.ui.reset_analysis import reset_analysis
 from kinemetra.ui.appearance_panel import AppearancePanel
 from kinemetra.ui.bar_controller import BarController
 from kinemetra.ui.bar_graph import BarGraph
@@ -124,6 +125,7 @@ class MainWindow(JobMixin, QMainWindow):
         self.analysis.message.connect(self.statusBar().showMessage)
         self.analysis.seek_requested.connect(lambda i: (self.player.pause(), self.player.seek(i)))
         self.analysis.style_source = self.appearance.style
+        self.analysis_panel.reset_requested.connect(lambda: reset_analysis(self))
         link.connect_appearance(self)
         self.correct = CorrectController(self.view, self.correct_panel, self.analysis, self)
         self.correct.message.connect(self.statusBar().showMessage)
