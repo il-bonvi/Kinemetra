@@ -185,6 +185,7 @@ def test_dal_video_alla_stanza_affiancati_e_sovrapposti(win, clip, monkeypatch):
     an.start_pick()
     _wait(win)
     an._on_click(80, 60)
+    an.panel.static.setChecked(False)  # la posa finta segue il riquadro
     an.analyze()
     _wait(win)
     for a, b in ((2, 20), (25, 45)):

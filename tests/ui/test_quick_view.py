@@ -22,6 +22,7 @@ def test_gli_interruttori_sul_video_non_toccano_aspetto(win, clip):  # noqa: F81
     an.start_pick()
     _wait(win)
     an._on_click(80, 60)
+    an.panel.static.setChecked(False)  # la posa finta segue il riquadro
     an.analyze()
     _wait(win)
     win.player.seek(10)
@@ -58,6 +59,7 @@ def test_inversioni_dell_anca_su_video_e_grafico(win, clip):  # noqa: F811
     an.start_pick()
     _wait(win)
     an._on_click(80, 60)
+    an.panel.static.setChecked(False)  # la posa finta segue il riquadro
     an.analyze()
     _wait(win)
     assert not win.view._turns and not win.graph._turns

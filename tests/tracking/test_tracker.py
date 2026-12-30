@@ -101,7 +101,7 @@ def test_to_dict_is_json_serializable():
 
 
 def test_lost_athlete_is_not_replaced_by_someone_else():
-    per_frame = [[box(100)]] + [[] for _ in range(3)] + [[box(110)] for _ in range(6)]
+    per_frame = [[box(100)]] + [[] for _ in range(3)] + [[box(600)] for _ in range(6)]  # un altro, altrove
     tr = track_athlete(frames(10), ScriptedDetector(per_frame), (100, 200), max_lost=2)
     assert (tr.status[4:] == NOT_TRACKED).all() and np.isnan(tr.boxes[4:]).all()
 
@@ -116,9 +116,9 @@ def test_merge_tracks_keeps_old_before_new_start():
     assert np.allclose(m.boxes[5:], np.array([box(300)] * 3))
 
 
-def test_n_frames_stops_reading_after_loss():
-    det = ScriptedDetector([[box(100)]] + [[]] * 20)
+def test_keeps_searching_after_loss():
+    det = ScriptedDetector([[box(100)]] + [[]] * 99)
     it = iter(range(100))
     tr = track_athlete(it, det, (100, 200), max_lost=2, n_frames=100)
     assert len(tr.status) == 100 and (tr.status[4:] == NOT_TRACKED).all()
-    assert next(it) < 10  # i frame restanti non sono stati letti
+    assert next(it, None) is None  # legge tutto: l'atleta può ricomparire

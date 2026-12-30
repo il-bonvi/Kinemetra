@@ -11,6 +11,7 @@ from kinemetra.tracking.boxes import center, iou, select_at_click, size
 from kinemetra.tracking.detector import PersonDetector
 
 NOT_TRACKED, DETECTED, PREDICTED = 0, 1, 2
+MIN_HEIGHT = 0.65  # sotto questa frazione dell'ultimo riquadro buono è un pezzo di atleta
 
 
 @dataclass
@@ -42,7 +43,7 @@ def _match(pred: np.ndarray, dets: np.ndarray, lost: int, min_iou: float) -> int
     cade entro un raggio proporzionale all'altezza che cresce con i frame persi.
     """
     h = max(size(pred)[1], 1.0)
-    gate = 0.5 * h * (1 + lost / 10)
+    gate = h * min(0.5 * (1 + lost / 10), 1.0)  # col tetto: non salta su una persona lontana
     best, best_cost = None, np.inf
     for i, d in enumerate(dets):
         ov = iou(pred, d)
@@ -55,6 +56,15 @@ def _match(pred: np.ndarray, dets: np.ndarray, lost: int, min_iou: float) -> int
     return best
 
 
+def _reacquire(anchor: np.ndarray, dets: np.ndarray) -> int | None:
+    """Dopo una perdita lunga: il rilevamento che più si sovrappone all'ultimo riquadro buono.
+
+    La soglia di altezza è più larga: nel frattempo l'atleta può essersi accovacciata.
+    """
+    scores = [iou(anchor, d) if size(d)[1] >= 0.45 * size(anchor)[1] else 0.0 for d in dets]
+    return int(np.argmax(scores)) if scores and max(scores) >= 0.3 else None
+
+
 def track_athlete(frames: Iterable[np.ndarray], detector: PersonDetector,
                   click: tuple[float, float], start: int = 0, *, min_iou: float = 0.2,
                   max_lost: int = 30, n_frames: int | None = None,
@@ -63,11 +73,11 @@ def track_athlete(frames: Iterable[np.ndarray], detector: PersonDetector,
     """Segue l'atleta cliccato a `start` per tutti i frame successivi.
 
     Ogni frame viene rilevato; l'associazione usa il riquadro predetto con la velocita'
-    media recente (utile con movimenti rapidi). Se il rilevatore perde l'atleta, il
-    riquadro viene stimato (status 2) per `max_lost` frame, poi resta non tracciato
-    (NaN): il tracker non cerca piu' nessuno (nemmeno altre persone) e l'atleta si
-    riprende con un nuovo click, unendo i tratti con `merge_tracks`. Con `n_frames` il
-    ciclo si ferma alla perdita (niente lettura dei frame restanti) e il resto e' NaN.
+    media recente. Un riquadro molto piu' basso dell'ultimo buono (atleta spezzato dal
+    disco) viene scartato. Se l'atleta manca, il riquadro viene stimato (status 2) per
+    `max_lost` frame, poi resta non tracciato (NaN), ma la ricerca continua: si riaggancia
+    solo chi ricompare dove si trovava l'ultimo riquadro buono, non un'altra persona altrove.
+    `n_frames` completa con NaN se il video finisce prima.
     `on_frame(i, riquadro, stato, frame)` e' chiamata appena il frame e' deciso: serve a stimare la posa
     nello stesso passaggio sul video.
     """
@@ -82,24 +92,32 @@ def track_athlete(frames: Iterable[np.ndarray], detector: PersonDetector,
             boxes.append(nan)
             status.append(NOT_TRACKED)
             continue
-        if last is not None and lost > max_lost:  # persa: attende un nuovo click
-            if n_frames is not None:
-                break
-            boxes.append(nan)
-            status.append(NOT_TRACKED)
+        if last is not None and lost > max_lost:  # persa: cerca solo dove l'aveva vista
+            dets = np.asarray(detector.detect(frame), dtype=float).reshape(-1, 4)
+            m = _reacquire(anchor, dets)
+            if m is None:
+                boxes.append(nan)
+                status.append(NOT_TRACKED)
+            else:
+                last = anchor = dets[m].copy()
+                vel, lost = np.zeros(4), 0
+                boxes.append(last.copy())
+                status.append(DETECTED)
         elif last is None:
             dets = np.asarray(detector.detect(frame), dtype=float).reshape(-1, 4)
-            last = dets[select_at_click(dets, click)].copy()
+            last = anchor = dets[select_at_click(dets, click)].copy()
             boxes.append(last.copy())
             status.append(DETECTED)
         else:
             dets = np.asarray(detector.detect(frame), dtype=float).reshape(-1, 4)
             pred = last + vel
+            dets = dets[[size(d)[1] >= MIN_HEIGHT * size(anchor)[1] for d in dets]]
             m = _match(pred, dets, lost, min_iou) if len(dets) else None
             if m is not None:
                 new = dets[m].copy()
                 vel = 0.5 * vel + 0.5 * (new - last)
                 last, lost = new, 0
+                anchor = new
                 boxes.append(new.copy())
                 status.append(DETECTED)
             else:

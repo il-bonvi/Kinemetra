@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import time
+
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
@@ -10,7 +12,7 @@ import numpy as np
 from PySide6.QtCore import QObject, Signal
 from PySide6.QtGui import QColor
 
-from kinemetra import workflow as wf
+from kinemetra import repair, workflow as wf
 from kinemetra.analysis_run import run_track_and_pose
 from kinemetra.angles import load_preset
 from kinemetra.device import label as device_label
@@ -55,6 +57,8 @@ class AnalysisController(QObject):
         p.pick_requested.connect(self.start_pick)
         p.run_requested.connect(self.analyze)
         p.csv_requested.connect(self.export_csv)
+        p.repair_requested.connect(self.repair_pose)
+        p.undo_repair_requested.connect(self.undo_repair)
         p.params_changed.connect(self.recompute)
         p.visibility_changed.connect(self.redraw_curves)
         p.goto_requested.connect(self.seek_requested.emit)
@@ -143,22 +147,70 @@ class AnalysisController(QObject):
         if redo:
             self.message.emit(f"Analisi ({self.panel.model.currentText()}) su {device_label()}.")
 
+        auto = redo and self.panel.auto_repair.isChecked()
+        fixed = [0, 0]                         # frame riparati, di cui interpolati
+        static, began = self.panel.static.isChecked(), time.perf_counter()
+
+        used = []                              # True: riquadro fisso
+
         def job(report):
             n = info.n_frames
+            if redo:
+                repair.forget(video)           # le copie di una riparazione precedente non valgono più
+            if click is not None and static:
+                report("Cerco l'atleta…")
             if click is not None:              # scelta (o ripresa) dell'atleta: tracking e posa in un solo passaggio
                 run_track_and_pose(video, info, click, start, mode=mode, detector=self.detector,
-                                   backend=self.backend, progress=lambda i: i % 10 == 0 and report(
+                                   backend=self.backend, static=static, on_mode=used.append, progress=lambda i: i % 10 == 0 and report(
                                        f"Analisi {i + 1}/{n}…", (i + 1) / n))
             elif redo:                         # solo un modello diverso: nuova posa sui riquadri già salvati
                 wf.run_pose(video, info, mode=mode, backend=self.backend,
                             progress=lambda i: i % 10 == 0 and report(f"Posa {i + 1}/{n}…", (i + 1) / n))
+            if auto:
+                try:
+                    fixed[:] = repair.repair(video, self.backend, mode, progress=lambda i: report(
+                        f"Riparazione {i + 1}/{n}…", (i + 1) / n))
+                except ValueError:
+                    pass                       # nessun frame affidabile: resta l'analisi così com'è
             return wf.load_analysis(video, size, cutoff_hz=cutoff, filter_on=filt)
 
         def done(analysis):
             self._click = None
-            self._set_analysis(analysis, (cutoff, filt), "Analisi completata.")
+            text = "Analisi completata."
+            if fixed[0]:
+                text += f" Riparati {fixed[0]} frame, di cui {fixed[1]} interpolati (stime)."
+            if used:
+                text += " Riquadro fisso." if used[0] else " Rilevatore su ogni frame."
+            text += f" Tempo: {time.perf_counter() - began:.0f} s."
+            self._set_analysis(analysis, (cutoff, filt), text)
 
         self._run_job(job, done)
+
+    def repair_pose(self) -> None:
+        if self.analysis is None or self.video is None:
+            self.message.emit("Prima analizza il video.")
+            return
+        video, n, mode = self.video, self.info.n_frames, self.panel.model.currentData()
+
+        def job(report):
+            return repair.repair(video, self.backend, mode,
+                                 progress=lambda i: report(f"Riparazione {i + 1}/{n}…", (i + 1) / n))
+
+        def done(counts):
+            if not counts[0]:
+                self.message.emit("Nessun frame da riparare.")
+                return
+            self.refresh_points()
+            self.message.emit(f"Riparati {counts[0]} frame, di cui {counts[1]} interpolati (stime).")
+
+        self._run_job(job, done)
+
+    def undo_repair(self) -> None:
+        if self.video is None or not repair.undo(self.video):
+            self.message.emit("Nessuna riparazione da annullare.")
+            return
+        self.refresh_points()
+        self.message.emit("Riparazione annullata.")
 
     def _load(self, text: str) -> None:
         p = self.panel.params()

@@ -25,6 +25,9 @@ class AnalysisPanel(QWidget):
     pick_requested = Signal()
     run_requested = Signal()
     csv_requested = Signal()
+    repair_requested = Signal()
+    undo_repair_requested = Signal()
+    reset_requested = Signal()
     params_changed = Signal()
     visibility_changed = Signal()
     skeleton_toggled = Signal(bool)
@@ -81,12 +84,21 @@ class AnalysisPanel(QWidget):
         form.addRow("Preset", self.preset)                    # le scelte che cambiano di più, in vista
         form.addRow("Modello posa", self.model)
         lay.addLayout(form)
+        self.auto_repair = QCheckBox("Ripara la posa dopo l'analisi")
+        self.auto_repair.setChecked(True)
+        self.auto_repair.setToolTip("Rifà i frame in cui lo scheletro si accorcia o salta. "
+                                    "Disattiva se i piedi si spostano molto (split, affondi)")
+        self.static = QCheckBox("Atleta ferma sul posto (più veloce)")
+        self.static.setChecked(True)
+        self.static.setToolTip("Cerca l'atleta ogni 15 frame; se si sposta, torna da solo a ogni frame")
         adv = Section("Avanzate", opened=False)               # il resto, chiuso finché non serve
         adv.form.addRow("Lato", self.side)
         adv.form.addRow("Atleta rivolto a", self.facing)
         adv.form.addRow(self.clinical)
         adv.form.addRow("Calcolo modelli", self.device)
         adv.form.addRow(self.filter_on, self.cutoff)
+        adv.form.addRow(self.auto_repair)
+        adv.form.addRow(self.static)
         lay.addWidget(adv)
         self.show_angles = QCheckBox("Mostra angoli sul video  [D]")
         self.show_angles.setChecked(False)
@@ -124,8 +136,15 @@ class AnalysisPanel(QWidget):
         self.table.itemChanged.connect(self._item_changed)
         self.table.cellClicked.connect(self._cell_clicked)
         lay.addWidget(self.table, 1)
+        lay.addWidget(self._button("Ripara posa", "Rifà i frame in cui lo scheletro si accorcia o salta "
+                                   "(es. disco davanti al busto)", self.repair_requested.emit))
+        lay.addWidget(self._button("Annulla riparazione", "Torna all'analisi di prima",
+                                   self.undo_repair_requested.emit))
         self._csv = self._button("Esporta CSV  [Ctrl+Maiusc+E]", "Salva gli angoli accanto al video", self.csv_requested.emit)
         lay.addWidget(self._csv)
+        lay.addSpacing(16)                                    # staccato dagli altri: è distruttivo
+        lay.addWidget(self._button("Azzera analisi…", "Sposta nel Cestino tutte le analisi di questo video",
+                                   self.reset_requested.emit))
         self.set_enabled(False)
 
     @staticmethod
