@@ -77,11 +77,11 @@ def test_loop_playback_stays_in_range(win, clip):
 
 
 @needs_ffmpeg
-def test_edit_segment_restores_marks(win, clip):
+def test_edit_segment_selects_it(win, clip):
     _open(win, clip)
     win.segments.add(5, 9)
     win.edit_segment(0)
-    assert (win.mark_in, win.mark_out, win.player.index) == (5, 9, 5)
+    assert (win.cut_bar.current, win.player.index) == (0, 5)
 
 
 def test_tall_tabs_do_not_stretch_the_window(win):

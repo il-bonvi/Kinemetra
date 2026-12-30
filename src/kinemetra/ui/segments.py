@@ -23,6 +23,7 @@ class SegmentList:
 
     def __init__(self) -> None:
         self._items: list[Segment] = []
+        self.discarded: set[Path] = set()  # clip salvati di tagli poi cambiati o tolti
 
     def __len__(self) -> int:
         return len(self._items)
@@ -45,10 +46,41 @@ class SegmentList:
         return self._items.index(seg)
 
     def remove(self, i: int) -> None:
+        self._discard(self._items[i])
         del self._items[i]
 
     def clear(self) -> None:
         self._items.clear()
+        self.discarded.clear()
+
+    def set(self, i: int, start: int, end: int) -> int:
+        """Sposta gli estremi del taglio `i` (andra' riesportato) e ne restituisce la nuova posizione."""
+        if start < 0 or end < start:
+            raise ValueError(f"Taglio non valido: {start}-{end}.")
+        seg = self._items[i]
+        if (seg.start, seg.end) != (start, end):
+            self._discard(seg)
+            seg.start, seg.end, seg.output = start, end, None
+            self._items.sort(key=lambda s: (s.start, s.end))
+        return next(k for k, s in enumerate(self._items) if s is seg)
+
+    def gap(self, frame: int, n_frames: int, skip: int | None = None) -> tuple[int, int] | None:
+        """Tratto libero che contiene `frame` (estremi inclusi), o None se li' c'e' un taglio."""
+        lo, hi = 0, n_frames - 1
+        for i, s in enumerate(self._items):
+            if i == skip:
+                continue
+            if s.start <= frame <= s.end:
+                return None
+            if s.end < frame:
+                lo = max(lo, s.end + 1)
+            else:
+                hi = min(hi, s.start - 1)
+        return lo, hi
+
+    def _discard(self, seg: Segment) -> None:
+        if seg.output:
+            self.discarded.add(seg.output)
 
     def pending(self) -> list[Segment]:
         """Tagli non ancora esportati."""

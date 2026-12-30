@@ -13,7 +13,8 @@ from kinemetra.ui.tool_rail import ToolRail
 
 class EditorView(QWidget):
     def __init__(self, view, graph, bar_graph, timeline, transport,
-                 tools: list[tuple[str, str, str, QWidget, QWidget]], rep_bar=None, parent=None) -> None:
+                 tools: list[tuple[str, str, str, QWidget, QWidget]], rep_bar=None, parent=None,
+                 cut_bar=None) -> None:
         """`tools`: (nome dell'icona, nome, scorciatoia, pannello, contenitore da mostrare) per ciascuno strumento."""
         super().__init__(parent)
         self.panels = [t[3] for t in tools]
@@ -24,9 +25,17 @@ class EditorView(QWidget):
         bl = QVBoxLayout(band)
         bl.setContentsMargins(8, 6, 8, 6)
         bl.setSpacing(4)
+        self._normal, self._cut_bar = QWidget(), cut_bar      # in modalita' taglio si scambiano
+        nl = QVBoxLayout(self._normal)
+        nl.setContentsMargins(0, 0, 0, 0)
+        nl.setSpacing(4)
         if rep_bar is not None:
-            bl.addWidget(rep_bar)
-        bl.addWidget(timeline)
+            nl.addWidget(rep_bar)
+        nl.addWidget(timeline)
+        bl.addWidget(self._normal)
+        if cut_bar is not None:
+            cut_bar.hide()
+            bl.addWidget(cut_bar)
         bl.addWidget(transport)
         center = QWidget()
         cl = QVBoxLayout(center)
@@ -58,6 +67,12 @@ class EditorView(QWidget):
         lay.addLayout(body, 1)
         self.rail.picked.connect(lambda i: self.side.open(i) if i >= 0 else self.side.close())
         self.side.currentChanged.connect(self.rail.set_current)
+
+    def set_cutting(self, on: bool) -> None:
+        """Barra di taglio al posto di rep e timeline."""
+        if self._cut_bar is not None:
+            self._normal.setVisible(not on)
+            self._cut_bar.setVisible(on)
 
     def dock_bar_graph(self, section, below: bool) -> None:
         """Grafico del bilanciere sotto il video oppure nella `section` del pannello."""

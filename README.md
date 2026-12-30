@@ -41,7 +41,9 @@ Presets: squat, deadlift, lunge, power_clean, olympic (o un file .yaml).
 
 ## Interfaccia (taglio e navigazione)
 `kinemetra ui` apre il player. Apri con Ctrl+O o trascinando il file (viene convertito a fps costanti).
-Spazio play/pausa · K punto chiave · V cambia vista (video, solo scheletro su nero, affiancati; anche il menu accanto alla velocità) · ←/→ 1 frame · Maiusc+←/→ 10 frame · Home/Fine · [ ] velocita' (da 0,05x a 8x) · I/O inizio/fine · Invio aggiunge il taglio · L ripete tra I e O · Canc elimina · Ctrl+E esporta (un clip per taglio, `<video>_tNN.kinemetra.mp4`).
+Spazio play/pausa · K punto chiave · V cambia vista (video, solo scheletro su nero, affiancati; anche il menu accanto alla velocità) · ←/→ 1 frame · Maiusc+←/→ 10 frame · Home/Fine · [ ] velocita' (da 0,05x a 8x) · L ripete tra I e O · Ctrl+E salva i tagli (un clip per taglio, `<video>_tNN.kinemetra.mp4`).
+
+Tagli (Ctrl+1): sotto il video compare una striscia di miniature. Clic e trascinamento scorrono il video; le maniglie gialle cambiano inizio e fine; Maiusc+trascina crea un taglio o sposta quello sotto il mouse. X (o Invio) nuovo taglio di 3 s · I/O inizio e fine del taglio sotto il cursore (fuori dai tagli: I ne comincia uno, O allunga il precedente) · ↑/↓ taglio precedente/successivo · Maiusc+I/O vai a inizio/fine · L ripeti · Canc elimina. «Tieni solo i tagli…» li salva, ne fa video a sé nella Libreria (stessi atleta, data, alzata e carico) e, dopo conferma, sposta nel Cestino il video originale con le sue analisi.
 
 Ripetizioni: I all'inizio, O alla fine (o fermati sull'ultimo frame), M la segna (salvate accanto al video, `.reps.json`). Sopra la timeline: numero della rep e durata, clic sul numero per saltarci, `,` / `.` (o Pag↑/Pag↓) precedente e successiva, Maiusc+L la ripete in continuo, Per modificarla trascina il bordo sulla timeline; Maiusc+Canc la elimina. Nel grafico degli angoli inizio e fine sono righe tratteggiate con il numero in mezzo.
 

@@ -83,8 +83,14 @@ def build_menus(win) -> None:
     win.room_menus["video"].append(t)
     act(t, "Segna inizio", ["I"], win.set_in)
     act(t, "Segna fine", ["O"], win.set_out)
-    act(t, "Vai all'inizio marcato", ["Shift+I"], lambda: win._goto(win.mark_in))
-    act(t, "Vai alla fine marcata", ["Shift+O"], lambda: win._goto(win.mark_out))
+    act(t, "Nuovo taglio qui", ["X"],                        # disegnando i dischi X resta la proposta
+        either(lambda: win.bar_panel.discs.hide_guess.toggle(), win.cuts.new_here))
+    act(t, "Taglio precedente", ["Up"], lambda: win.cuts.step(-1))
+    act(t, "Taglio successivo", ["Down"], lambda: win.cuts.step(1))
+    act(t, "Vai all'inizio del taglio o marcato", ["Shift+I"],
+        lambda: win.cuts.go_edge("start") if win.cuts.active else win._goto(win.mark_in))
+    act(t, "Vai alla fine del taglio o marcata", ["Shift+O"],
+        lambda: win.cuts.go_edge("end") if win.cuts.active else win._goto(win.mark_out))
     act(t, "Aggiungi taglio", ["Return", "Enter"], either(lambda: win.discs.confirm(), win.add_segment))
     act(t, "Elimina taglio selezionato", ["Delete"],
         either(lambda: win.discs.editor.delete_selected(), lambda: win.remove_segment(win.panel.selected())))
@@ -129,7 +135,7 @@ def build_menus(win) -> None:
     act(b, "Disegna i dischi sul video", ["T"], lambda: _draw_discs(win))
     act(b, "Conferma il disco e avanza di 1 frame", ["Shift+Return", "Shift+Enter"], lambda: win.discs.confirm(1))
     act(b, "Disegna con 5 punti sul bordo", ["5"], lambda: win.discs.active and win.bar_panel.discs.five.toggle())
-    act(b, "Nascondi o mostra la proposta del disco", ["X"],
+    act(b, "Nascondi o mostra la proposta del disco", [],          # tasto X: vedi il menu Tagli
         lambda: win.discs.active and win.bar_panel.discs.hide_guess.toggle())
     act(b, "Cancella i disegni della rep…", [], lambda: win.discs.active and win.discs.clear_rep())
     act(b, "Segui il disco fino a fine rep", ["Q"], lambda: win.discs.track())

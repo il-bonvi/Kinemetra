@@ -39,6 +39,8 @@ from kinemetra.ui.player import PlayerController
 from kinemetra.ui.rep_bar import RepBar
 from kinemetra.ui.rep_controller import RepController
 from kinemetra.ui.scroll import scrollable
+from kinemetra.ui.cut_bar import CutBar
+from kinemetra.ui.cut_controller import CutController
 from kinemetra.ui.segment_panel import SegmentPanel
 from kinemetra.ui.segments import SegmentList
 from kinemetra.ui.timecode import format_time
@@ -66,6 +68,7 @@ class MainWindow(JobMixin, QMainWindow):
 
         self.view, self.timeline = VideoView(), Timeline()
         self.transport, self.panel = TransportBar(), SegmentPanel()
+        self.cut_bar = CutBar(self.segments)
         self.graph, self.analysis_panel = AngleGraph(), AnalysisPanel()
         self.graph.hide()
         self.correct_panel = CorrectPanel()
@@ -73,7 +76,7 @@ class MainWindow(JobMixin, QMainWindow):
         self.bar_graph.hide()
         self.appearance = AppearancePanel()
         self.appearance.export_requested.connect(self.export_annotated)
-        tools = [("cut", "Tagli", "Ctrl+1", self.panel, self.panel),
+        tools = [("cut", "Tagli", "Ctrl+1", self.panel, scrollable(self.panel)),
                  ("analysis", "Analisi", "Ctrl+2", self.analysis_panel, scrollable(self.analysis_panel)),
                  ("correct", "Correggi", "Ctrl+3", self.correct_panel, scrollable(self.correct_panel)),
                  ("barbell", "Bilanciere", "Ctrl+4", self.bar_panel, scrollable(self.bar_panel)),
@@ -81,7 +84,7 @@ class MainWindow(JobMixin, QMainWindow):
         rep_bar = RepBar()
         self.reps = RepController(self, rep_bar)
         self.editor = EditorView(self.view, self.graph, self.bar_graph, self.timeline, self.transport, tools,
-                                 rep_bar)
+                                 rep_bar, cut_bar=self.cut_bar)
         self.side = self.editor.side
         self.editor.topbar.export_btn.clicked.connect(lambda _c=False: self.export_annotated())
         self.library, self.import_bar = LibraryView(), ImportBar()
@@ -155,6 +158,8 @@ class MainWindow(JobMixin, QMainWindow):
         self.appearance.graph_toggled.connect(self._set_graph)
         self.palette = CommandPalette(self)
         self._setup_overlays()
+        self.cuts = CutController(self, self.cut_bar)
+        self.side.currentChanged.connect(lambda _i: self.cuts.set_mode())
         build_menus(self)
         menus.apply_room(self, False)
         self._connect()
@@ -176,9 +181,6 @@ class MainWindow(JobMixin, QMainWindow):
         self.graph.seek_requested.connect(p.jump)
         p.jumped.connect(self._refresh)                  # ciclo della rep in cui si e' saltati
         self.view.file_dropped.connect(self.open_path)
-        pn.set_in.connect(self.set_in)
-        pn.set_out.connect(self.set_out)
-        pn.add_requested.connect(self.add_segment)
         pn.remove_requested.connect(self.remove_segment)
         pn.export_requested.connect(self.export)
         pn.goto_requested.connect(self.edit_segment)
@@ -287,8 +289,11 @@ class MainWindow(JobMixin, QMainWindow):
         self.analysis.set_video(self.working, o)
         self.bar.set_video(self.working, o)
         self.discs.set_video(self.working, o)
+        self.cut_bar.set_video(self.working, o.fps, o.n_frames)
         self.panel.set_enabled(True)
         warning = self.reps.set_video(self.working, o.n_frames)
+        if self.cuts.active:
+            self.transport.lock.hide()      # il lucchetto riguarda rep e chiavi, non i tagli
         self._refresh()
         self.setWindowTitle(f"Kinemetra — {self.working.name}")
         self.editor.topbar.set_context(self.context_of(str(self.working)) if self.context_of else self.working.name)
@@ -396,6 +401,7 @@ class MainWindow(JobMixin, QMainWindow):
         self.reps.on_frame(i)
         self._update_hud()
         self.timeline.set_position(i)
+        self.cut_bar.set_position(i)
         p = self.player
         self.transport.set_time(f"frame {i + 1}/{p.n_frames}   {format_time(i, p.fps)}")
         self.analysis.on_frame(i, frame)
@@ -438,12 +444,15 @@ class MainWindow(JobMixin, QMainWindow):
 
     def _refresh(self) -> None:
         p = self.player
-        self.panel.set_marks(self.mark_in, self.mark_out, p.fps)
-        self.panel.set_segments(self.segments, p.fps)
+        self.panel.set_segments(self.segments, p.fps, self.cut_bar.current)
+        self.cut_bar.update()
         self.timeline.set_marks(self.mark_in, self.mark_out)
         self.timeline.set_segments([(s.start, s.end) for s in self.segments])
         a, b = self.mark_in, self.mark_out
         marked = (a, b) if (self._loop_on and a is not None and b is not None and b > a) else None
+        i = self.cut_bar.current
+        if self._loop_on and self.cuts.active and 0 <= i < len(self.segments):
+            marked = (self.segments[i].start, self.segments[i].end)
         p.loop = self.reps.loop_range() or marked
 
     def toggle_loop(self) -> None:
@@ -462,6 +471,9 @@ class MainWindow(JobMixin, QMainWindow):
 
     # --- tagli -------------------------------------------------------------------------
     def set_in(self) -> None:
+        if self.cuts.active:
+            self.cuts.set_edge("start")
+            return
         if not self.player.loaded or self.reps.blocked():
             return
         self.mark_in = self.player.index
@@ -470,6 +482,9 @@ class MainWindow(JobMixin, QMainWindow):
         self._refresh()
 
     def set_out(self) -> None:
+        if self.cuts.active:
+            self.cuts.set_edge("end")
+            return
         if not self.player.loaded or self.reps.blocked():
             return
         self.mark_out = self.player.index
@@ -480,10 +495,13 @@ class MainWindow(JobMixin, QMainWindow):
     def add_segment(self) -> None:
         if not self.player.loaded or self._worker:
             return
+        if self.cuts.active and self.mark_in is None and self.mark_out is None:
+            self.cuts.new_cut()
+            return
         start = 0 if self.mark_in is None else self.mark_in
         end = self.player.n_frames - 1 if self.mark_out is None else self.mark_out
         try:
-            self.segments.add(start, end)
+            self.cut_bar.current = self.segments.add(start, end)
         except ValueError as exc:
             self.statusBar().showMessage(str(exc))
             return
@@ -512,16 +530,17 @@ class MainWindow(JobMixin, QMainWindow):
 
     def remove_segment(self, i: int) -> None:
         if 0 <= i < len(self.segments):
+            self.player.pause()
             self.segments.remove(i)
+            self.cut_bar.select(min(i, len(self.segments) - 1))
             self._refresh()
 
     def edit_segment(self, i: int) -> None:
-        """Riporta marcatori e player su un taglio in elenco (per rivederlo o rifarlo)."""
+        """Sceglie un taglio in elenco e porta il player sul suo inizio."""
         if 0 <= i < len(self.segments):
-            s = self.segments[i]
-            self.mark_in, self.mark_out = s.start, s.end
+            self.cut_bar.select(i)
             self._refresh()
-            self._goto(s.start)
+            self._goto(self.segments[i].start)
 
     def export(self) -> None:
         pending = self.segments.pending()
@@ -553,5 +572,6 @@ class MainWindow(JobMixin, QMainWindow):
             self.statusBar().showMessage("Attendi la fine dell'operazione in corso.")
             return
         self.player.close()
+        self.cut_bar.release()
         self.duel.close_videos()
         super().closeEvent(event)
